@@ -24,7 +24,7 @@ final class ColorTemperatureController: NSObject, ObservableObject, CLLocationMa
 
     @Published var mode: ColorTemperatureMode {
         didSet {
-            UserDefaults.standard.set(mode.rawValue, forKey: "colorTempMode")
+            UserDefaults.standard[.colorTempMode] = mode
             applyNow()
         }
     }
@@ -32,24 +32,24 @@ final class ColorTemperatureController: NSObject, ObservableObject, CLLocationMa
     /// Manual slider value; also the night target in auto mode.
     @Published var kelvin: Double {
         didSet {
-            UserDefaults.standard.set(kelvin, forKey: "colorTempKelvin")
+            UserDefaults.standard[.colorTempKelvin] = kelvin
             applyNow()
         }
     }
 
     @Published var useLocation: Bool {
         didSet {
-            UserDefaults.standard.set(useLocation, forKey: "colorTempUseLocation")
+            UserDefaults.standard[.colorTempUseLocation] = useLocation
             if useLocation { requestLocation() }
         }
     }
 
     // Fallback schedule when no location: minutes from midnight.
     @Published var fallbackSunriseMinutes: Int {
-        didSet { UserDefaults.standard.set(fallbackSunriseMinutes, forKey: "colorTempSunrise") }
+        didSet { UserDefaults.standard[.colorTempSunrise] = fallbackSunriseMinutes }
     }
     @Published var fallbackSunsetMinutes: Int {
-        didSet { UserDefaults.standard.set(fallbackSunsetMinutes, forKey: "colorTempSunset") }
+        didSet { UserDefaults.standard[.colorTempSunset] = fallbackSunsetMinutes }
     }
 
     private var location: CLLocationCoordinate2D? {
@@ -58,18 +58,11 @@ final class ColorTemperatureController: NSObject, ObservableObject, CLLocationMa
 
     override init() {
         let defaults = UserDefaults.standard
-        defaults.register(defaults: [
-            "colorTempKelvin": 3400.0,
-            "colorTempMode": ColorTemperatureMode.manual.rawValue,
-            "colorTempUseLocation": false,
-            "colorTempSunrise": 7 * 60,
-            "colorTempSunset": 19 * 60,
-        ])
-        mode = ColorTemperatureMode(rawValue: defaults.string(forKey: "colorTempMode") ?? "") ?? .manual
-        kelvin = defaults.double(forKey: "colorTempKelvin")
-        useLocation = defaults.bool(forKey: "colorTempUseLocation")
-        fallbackSunriseMinutes = defaults.integer(forKey: "colorTempSunrise")
-        fallbackSunsetMinutes = defaults.integer(forKey: "colorTempSunset")
+        mode = defaults[.colorTempMode]
+        kelvin = defaults[.colorTempKelvin]
+        useLocation = defaults[.colorTempUseLocation]
+        fallbackSunriseMinutes = defaults[.colorTempSunrise]
+        fallbackSunsetMinutes = defaults[.colorTempSunset]
         super.init()
     }
 

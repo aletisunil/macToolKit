@@ -20,7 +20,7 @@ import os
 @MainActor
 final class QuitOnCloseController: ObservableObject {
     /// Apps that keep running after their last window closes.
-    let exceptions = AppListStore(key: "quitOnCloseExceptions")
+    let exceptions = AppListStore(key: .quitOnCloseExceptions)
 
     /// Finder can't be quit normally and owns the desktop; this app quits
     /// itself only from its menu.

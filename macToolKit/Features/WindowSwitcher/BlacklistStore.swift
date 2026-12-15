@@ -29,21 +29,12 @@ final class BlacklistStore: ObservableObject {
         didSet { save() }
     }
 
-    private static let key = "switcherBlacklist"
-
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([BlacklistEntry].self, from: data) {
-            entries = saved
-        } else {
-            entries = []
-        }
+        entries = UserDefaults.standard[.switcherBlacklist]
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(entries) {
-            UserDefaults.standard.set(data, forKey: Self.key)
-        }
+        UserDefaults.standard[.switcherBlacklist] = entries
     }
 
     var hiddenBundleIDs: Set<String> {

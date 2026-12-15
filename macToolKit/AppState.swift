@@ -109,91 +109,91 @@ final class AppState: ObservableObject {
     /// menu bar offers "Finish Setup…" while this is false and has to drop it
     /// the moment the welcome flow completes.
     @Published var hasCompletedOnboarding: Bool {
-        didSet { defaults.set(hasCompletedOnboarding, forKey: "hasCompletedOnboarding") }
+        didSet { defaults[.hasCompletedOnboarding] = hasCompletedOnboarding }
     }
 
     // MARK: Persisted feature toggles
 
     @Published var showInDock: Bool {
         didSet {
-            defaults.set(showInDock, forKey: "showInDock")
+            defaults[.showInDock] = showInDock
             DockIconManager.apply(showInDock: showInDock)
         }
     }
 
     @Published var colorTemperatureEnabled: Bool {
         didSet {
-            defaults.set(colorTemperatureEnabled, forKey: "colorTemperatureEnabled")
+            defaults[.colorTemperatureEnabled] = colorTemperatureEnabled
             colorTemperatureEnabled ? colorTemperature.start() : colorTemperature.stop()
         }
     }
 
     @Published var scrollReverserEnabled: Bool {
         didSet {
-            defaults.set(scrollReverserEnabled, forKey: "scrollReverserEnabled")
+            defaults[.scrollReverserEnabled] = scrollReverserEnabled
             scrollTap.reverserEnabled = scrollReverserEnabled
         }
     }
 
     @Published var smoothScrollingEnabled: Bool {
         didSet {
-            defaults.set(smoothScrollingEnabled, forKey: "smoothScrollingEnabled")
+            defaults[.smoothScrollingEnabled] = smoothScrollingEnabled
             scrollTap.smoothingEnabled = smoothScrollingEnabled
         }
     }
 
     @Published var rewritelyEnabled: Bool {
         didSet {
-            defaults.set(rewritelyEnabled, forKey: "rewritelyEnabled")
+            defaults[.rewritelyEnabled] = rewritelyEnabled
             rewritelyEnabled ? rewritely.start() : rewritely.stop()
         }
     }
 
     @Published var windowSwitcherEnabled: Bool {
         didSet {
-            defaults.set(windowSwitcherEnabled, forKey: "windowSwitcherEnabled")
+            defaults[.windowSwitcherEnabled] = windowSwitcherEnabled
             windowSwitcherEnabled ? windowSwitcher.start() : windowSwitcher.stop()
         }
     }
 
     @Published var audioPriorityEnabled: Bool {
         didSet {
-            defaults.set(audioPriorityEnabled, forKey: "audioPriorityEnabled")
+            defaults[.audioPriorityEnabled] = audioPriorityEnabled
             audioPriorityEnabled ? audioPriority.start() : audioPriority.stop()
         }
     }
 
     @Published var quitOnCloseEnabled: Bool {
         didSet {
-            defaults.set(quitOnCloseEnabled, forKey: "quitOnCloseEnabled")
+            defaults[.quitOnCloseEnabled] = quitOnCloseEnabled
             quitOnCloseEnabled ? quitOnClose.start() : quitOnClose.stop()
         }
     }
 
     @Published var maximizeWindowsEnabled: Bool {
         didSet {
-            defaults.set(maximizeWindowsEnabled, forKey: "maximizeWindowsEnabled")
+            defaults[.maximizeWindowsEnabled] = maximizeWindowsEnabled
             maximizeWindowsEnabled ? maximizeWindows.start() : maximizeWindows.stop()
         }
     }
 
     @Published var sideButtonsEnabled: Bool {
         didSet {
-            defaults.set(sideButtonsEnabled, forKey: "sideButtonsEnabled")
+            defaults[.sideButtonsEnabled] = sideButtonsEnabled
             sideButtonsEnabled ? sideButtons.start() : sideButtons.stop()
         }
     }
 
     @Published var finderCutPasteEnabled: Bool {
         didSet {
-            defaults.set(finderCutPasteEnabled, forKey: "finderCutPasteEnabled")
+            defaults[.finderCutPasteEnabled] = finderCutPasteEnabled
             finderCutPasteEnabled ? finderCutPaste.start() : finderCutPaste.stop()
         }
     }
 
     @Published var appearanceMode: AppearanceMode {
         didSet {
-            defaults.set(appearanceMode.rawValue, forKey: "appearanceMode")
+            defaults[.appearanceMode] = appearanceMode
             applyAppearance()
         }
     }
@@ -209,23 +209,19 @@ final class AppState: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private init() {
-        defaults.register(defaults: [
-            "showInDock": true,
-        ])
-        hasCompletedOnboarding = defaults.bool(forKey: "hasCompletedOnboarding")
-        showInDock = defaults.bool(forKey: "showInDock")
-        colorTemperatureEnabled = defaults.bool(forKey: "colorTemperatureEnabled")
-        scrollReverserEnabled = defaults.bool(forKey: "scrollReverserEnabled")
-        smoothScrollingEnabled = defaults.bool(forKey: "smoothScrollingEnabled")
-        rewritelyEnabled = defaults.bool(forKey: "rewritelyEnabled")
-        windowSwitcherEnabled = defaults.bool(forKey: "windowSwitcherEnabled")
-        audioPriorityEnabled = defaults.bool(forKey: "audioPriorityEnabled")
-        quitOnCloseEnabled = defaults.bool(forKey: "quitOnCloseEnabled")
-        maximizeWindowsEnabled = defaults.bool(forKey: "maximizeWindowsEnabled")
-        sideButtonsEnabled = defaults.bool(forKey: "sideButtonsEnabled")
-        finderCutPasteEnabled = defaults.bool(forKey: "finderCutPasteEnabled")
-        appearanceMode = AppearanceMode(
-            rawValue: defaults.string(forKey: "appearanceMode") ?? "") ?? .system
+        hasCompletedOnboarding = defaults[.hasCompletedOnboarding]
+        showInDock = defaults[.showInDock]
+        colorTemperatureEnabled = defaults[.colorTemperatureEnabled]
+        scrollReverserEnabled = defaults[.scrollReverserEnabled]
+        smoothScrollingEnabled = defaults[.smoothScrollingEnabled]
+        rewritelyEnabled = defaults[.rewritelyEnabled]
+        windowSwitcherEnabled = defaults[.windowSwitcherEnabled]
+        audioPriorityEnabled = defaults[.audioPriorityEnabled]
+        quitOnCloseEnabled = defaults[.quitOnCloseEnabled]
+        maximizeWindowsEnabled = defaults[.maximizeWindowsEnabled]
+        sideButtonsEnabled = defaults[.sideButtonsEnabled]
+        finderCutPasteEnabled = defaults[.finderCutPasteEnabled]
+        appearanceMode = defaults[.appearanceMode]
     }
 
     /// Dock icon and appearance, applied at every launch regardless of

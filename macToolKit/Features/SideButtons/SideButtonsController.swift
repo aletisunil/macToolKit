@@ -20,9 +20,9 @@ import os
 final class SideButtonsController: ObservableObject {
     /// Apps that receive the side buttons untouched. Seeded with editors that
     /// map the buttons to their own code navigation and ignore swipes.
-    let exceptions = AppListStore(key: "sideButtonsExceptions", initial: [
+    let exceptions = AppListStore(key: .sideButtonsExceptions(default: [
         AppRef(bundleID: "com.microsoft.VSCode", name: "Visual Studio Code"),
-    ])
+    ]))
 
     @Published private(set) var tapActive = false
 

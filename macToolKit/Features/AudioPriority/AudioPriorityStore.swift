@@ -17,27 +17,20 @@ final class AudioPriorityStore: ObservableObject {
     /// list is an explicit ask, so it switches devices immediately.
     var onChange: (() -> Void)?
 
-    private let key: String
+    private let key: DefaultsKey<[AudioDeviceRef]>
     private let defaults: UserDefaults
     private var suppressChangeNotification = false
 
     /// `defaults` is injectable so tests can round-trip a list without writing
     /// to the app's real preferences.
-    init(key: String, defaults: UserDefaults = .standard) {
+    init(key: DefaultsKey<[AudioDeviceRef]>, defaults: UserDefaults = .standard) {
         self.key = key
         self.defaults = defaults
-        if let data = defaults.data(forKey: key),
-           let saved = try? JSONDecoder().decode([AudioDeviceRef].self, from: data) {
-            entries = saved
-        } else {
-            entries = []
-        }
+        entries = defaults[key]
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(entries) {
-            defaults.set(data, forKey: key)
-        }
+        defaults[key] = entries
     }
 
     func contains(uid: String) -> Bool {

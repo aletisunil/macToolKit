@@ -105,22 +105,13 @@ final class ShortcutStore: ObservableObject {
         didSet { save() }
     }
 
-    private static let key = "switcherShortcuts"
-
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([ShortcutSlot].self, from: data),
-           !saved.isEmpty {
-            slots = Array(saved.prefix(Self.maxSlots))
-        } else {
-            slots = [ShortcutSlot()]
-        }
+        let saved = UserDefaults.standard[.switcherShortcuts]
+        slots = saved.isEmpty ? [ShortcutSlot()] : Array(saved.prefix(Self.maxSlots))
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(slots) {
-            UserDefaults.standard.set(data, forKey: Self.key)
-        }
+        UserDefaults.standard[.switcherShortcuts] = slots
     }
 
     /// Ids of slots whose chord is already claimed by an earlier slot. The tap

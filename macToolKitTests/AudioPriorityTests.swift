@@ -184,7 +184,7 @@ struct AudioPriorityStoreTests {
     private func makeStore(seed: [AudioDeviceRef] = []) -> (AudioPriorityStore, UserDefaults) {
         let suite = "AudioPriorityStoreTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        let store = AudioPriorityStore(key: "entries", defaults: defaults)
+        let store = AudioPriorityStore(key: DefaultsKey("entries", default: []), defaults: defaults)
         store.entries = seed
         return (store, defaults)
     }
@@ -205,7 +205,7 @@ struct AudioPriorityStoreTests {
         store.add(live("b", name: "Studio Display"))
         store.remove(uid: "a")
 
-        let reloaded = AudioPriorityStore(key: "entries", defaults: defaults)
+        let reloaded = AudioPriorityStore(key: DefaultsKey("entries", default: []), defaults: defaults)
         #expect(reloaded.entries == store.entries)
         #expect(reloaded.entries.map(\.name) == ["Studio Display"])
     }
@@ -238,7 +238,7 @@ struct AudioPriorityStoreTests {
         #expect(changes == 0)
         #expect(store.entries.map(\.name) == ["New Name"])
 
-        let reloaded = AudioPriorityStore(key: "entries", defaults: defaults)
+        let reloaded = AudioPriorityStore(key: DefaultsKey("entries", default: []), defaults: defaults)
         #expect(reloaded.entries.map(\.name) == ["New Name"])
 
         // Still silent, and still an edit afterwards.

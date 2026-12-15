@@ -61,45 +61,45 @@ final class WindowSwitcherController: ObservableObject {
     // MARK: Preferences
 
     @Published var includeMinimized: Bool {
-        didSet { defaults.set(includeMinimized, forKey: "switcherIncludeMinimized")
+        didSet { defaults[.switcherIncludeMinimized] = includeMinimized
                  syncTracker() }
     }
     @Published var includeHidden: Bool {
-        didSet { defaults.set(includeHidden, forKey: "switcherIncludeHidden")
+        didSet { defaults[.switcherIncludeHidden] = includeHidden
                  syncTracker() }
     }
     @Published var includeOtherSpaces: Bool {
-        didSet { defaults.set(includeOtherSpaces, forKey: "switcherIncludeOtherSpaces")
+        didSet { defaults[.switcherIncludeOtherSpaces] = includeOtherSpaces
                  syncTracker() }
     }
     @Published var includeFullscreen: Bool {
-        didSet { defaults.set(includeFullscreen, forKey: "switcherIncludeFullscreen")
+        didSet { defaults[.switcherIncludeFullscreen] = includeFullscreen
                  syncTracker() }
     }
     /// Seconds before the panel becomes visible. A quick chord within the
     /// delay still switches — only the UI is delayed, never the semantics.
     @Published var showDelay: Double {
-        didSet { defaults.set(showDelay, forKey: "switcherShowDelay") }
+        didSet { defaults[.switcherShowDelay] = showDelay }
     }
     @Published var screenChoice: SwitcherScreenChoice {
-        didSet { defaults.set(screenChoice.rawValue, forKey: "switcherScreen") }
+        didSet { defaults[.switcherScreen] = screenChoice }
     }
     @Published var thumbnailSize: ThumbnailSize {
-        didSet { defaults.set(thumbnailSize.rawValue, forKey: "switcherThumbnailSize") }
+        didSet { defaults[.switcherThumbnailSize] = thumbnailSize }
     }
     @Published var alignment: SwitcherAlignment {
-        didSet { defaults.set(alignment.rawValue, forKey: "switcherAlignment") }
+        didSet { defaults[.switcherAlignment] = alignment }
     }
     @Published var fadeIn: Bool {
-        didSet { defaults.set(fadeIn, forKey: "switcherFadeIn") }
+        didSet { defaults[.switcherFadeIn] = fadeIn }
     }
     @Published var theme: SwitcherTheme {
-        didSet { defaults.set(theme.rawValue, forKey: "switcherTheme") }
+        didSet { defaults[.switcherTheme] = theme }
     }
     /// VoiceOver support: the panel becomes the key window while open so the
     /// cursor can land on the tiles. Focus returns to the target on commit.
     @Published var assistiveFocus: Bool {
-        didSet { defaults.set(assistiveFocus, forKey: "switcherAssistiveFocus") }
+        didSet { defaults[.switcherAssistiveFocus] = assistiveFocus }
     }
 
     // MARK: Switcher state
@@ -158,34 +158,17 @@ final class WindowSwitcherController: ObservableObject {
     private var selectionAtStart = false
 
     init() {
-        defaults.register(defaults: [
-            "switcherIncludeMinimized": true,
-            "switcherIncludeHidden": true,
-            "switcherIncludeOtherSpaces": true,
-            "switcherIncludeFullscreen": true,
-            "switcherShowDelay": 0.0,
-            "switcherScreen": SwitcherScreenChoice.mouse.rawValue,
-            "switcherThumbnailSize": ThumbnailSize.medium.rawValue,
-            "switcherAlignment": SwitcherAlignment.leading.rawValue,
-            "switcherFadeIn": true,
-            "switcherTheme": SwitcherTheme.system.rawValue,
-            "switcherAssistiveFocus": false,
-        ])
-        includeMinimized = defaults.bool(forKey: "switcherIncludeMinimized")
-        includeHidden = defaults.bool(forKey: "switcherIncludeHidden")
-        includeOtherSpaces = defaults.bool(forKey: "switcherIncludeOtherSpaces")
-        includeFullscreen = defaults.bool(forKey: "switcherIncludeFullscreen")
-        showDelay = defaults.double(forKey: "switcherShowDelay")
-        screenChoice = SwitcherScreenChoice(
-            rawValue: defaults.string(forKey: "switcherScreen") ?? "") ?? .mouse
-        thumbnailSize = ThumbnailSize(
-            rawValue: defaults.string(forKey: "switcherThumbnailSize") ?? "") ?? .medium
-        alignment = SwitcherAlignment(
-            rawValue: defaults.string(forKey: "switcherAlignment") ?? "") ?? .leading
-        fadeIn = defaults.bool(forKey: "switcherFadeIn")
-        theme = SwitcherTheme(
-            rawValue: defaults.string(forKey: "switcherTheme") ?? "") ?? .system
-        assistiveFocus = defaults.bool(forKey: "switcherAssistiveFocus")
+        includeMinimized = defaults[.switcherIncludeMinimized]
+        includeHidden = defaults[.switcherIncludeHidden]
+        includeOtherSpaces = defaults[.switcherIncludeOtherSpaces]
+        includeFullscreen = defaults[.switcherIncludeFullscreen]
+        showDelay = defaults[.switcherShowDelay]
+        screenChoice = defaults[.switcherScreen]
+        thumbnailSize = defaults[.switcherThumbnailSize]
+        alignment = defaults[.switcherAlignment]
+        fadeIn = defaults[.switcherFadeIn]
+        theme = defaults[.switcherTheme]
+        assistiveFocus = defaults[.switcherAssistiveFocus]
 
         syncTracker()
         // Shortcut or blacklist edits reach the tap thread immediately.

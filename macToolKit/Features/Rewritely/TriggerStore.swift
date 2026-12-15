@@ -21,9 +21,7 @@ final class TriggerStore: ObservableObject {
         didSet { save() }
     }
 
-    private static let key = "rewriteTriggers"
-
-    static let defaultTriggers: [RewriteTrigger] = [
+    nonisolated static let defaultTriggers: [RewriteTrigger] = [
         RewriteTrigger(word: ";;fix",
                        prompt: "Fix all spelling, typo and grammar mistakes in the following text. Keep the wording, tone and meaning unchanged. Output only the corrected text.\n\n{{text}}"),
         RewriteTrigger(word: ";;tight",
@@ -33,18 +31,11 @@ final class TriggerStore: ObservableObject {
     ]
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([RewriteTrigger].self, from: data) {
-            triggers = saved
-        } else {
-            triggers = Self.defaultTriggers
-        }
+        triggers = UserDefaults.standard[.rewriteTriggers]
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(triggers) {
-            UserDefaults.standard.set(data, forKey: Self.key)
-        }
+        UserDefaults.standard[.rewriteTriggers] = triggers
     }
 
     /// The longest trigger the buffer ends with. A short word can be the end

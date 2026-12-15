@@ -17,14 +17,14 @@ final class AudioPriorityController: NSObject, ObservableObject {
     /// entries before collapsing). Coalesce so we don't land on a transient.
     nonisolated static let debounce: Duration = .milliseconds(400)
 
-    let outputs = AudioPriorityStore(key: "audioPriorityOutputs")
-    let inputs = AudioPriorityStore(key: "audioPriorityInputs")
+    let outputs = AudioPriorityStore(key: .audioPriorityOutputs)
+    let inputs = AudioPriorityStore(key: .audioPriorityInputs)
 
     /// Alert sounds and volume-key feedback follow their own default device.
     /// Left alone, they keep playing out of the previous device — a split that
     /// reads as a bug — so mirror it unless the user opts out.
     @Published var alertSounds: Bool {
-        didSet { UserDefaults.standard.set(alertSounds, forKey: "audioPriorityAlertSounds") }
+        didSet { UserDefaults.standard[.audioPriorityAlertSounds] = alertSounds }
     }
 
     @Published private(set) var snapshot = AudioSnapshot()
@@ -42,9 +42,7 @@ final class AudioPriorityController: NSObject, ObservableObject {
     private var wakeObserverRegistered = false
 
     override init() {
-        let defaults = UserDefaults.standard
-        defaults.register(defaults: ["audioPriorityAlertSounds": true])
-        alertSounds = defaults.bool(forKey: "audioPriorityAlertSounds")
+        alertSounds = UserDefaults.standard[.audioPriorityAlertSounds]
         super.init()
 
         outputs.onChange = { [weak self] in self?.evaluate(trigger: .featureStart) }

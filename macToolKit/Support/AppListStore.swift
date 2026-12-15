@@ -31,18 +31,13 @@ final class AppListStore: ObservableObject {
 
     var bundleIDs: Set<String> { Set(apps.map(\.bundleID)) }
 
-    private let key: String
+    private let key: DefaultsKey<[AppRef]>
 
-    /// `initial` seeds the list the first time only; once the user has edited
-    /// it, an emptied list stays empty.
-    init(key: String, initial: [AppRef] = []) {
+    /// The key's default seeds the list the first time only; once the user
+    /// has edited it, an emptied list stays empty.
+    init(key: DefaultsKey<[AppRef]>) {
         self.key = key
-        if let data = UserDefaults.standard.data(forKey: key),
-           let saved = try? JSONDecoder().decode([AppRef].self, from: data) {
-            apps = saved
-        } else {
-            apps = initial
-        }
+        apps = UserDefaults.standard[key]
     }
 
     func add(_ app: AppRef) {
@@ -55,9 +50,7 @@ final class AppListStore: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(apps) {
-            UserDefaults.standard.set(data, forKey: key)
-        }
+        UserDefaults.standard[key] = apps
     }
 
     /// Asks the user for one or more apps from /Applications.

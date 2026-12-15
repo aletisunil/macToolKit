@@ -19,25 +19,25 @@ final class ScrollTap: ObservableObject {
 
     @Published var reverseTrackpad: Bool {
         didSet {
-            UserDefaults.standard.set(reverseTrackpad, forKey: "scrollReverseTrackpad")
+            UserDefaults.standard[.scrollReverseTrackpad] = reverseTrackpad
             reversal.update(reversalConfig)
         }
     }
     @Published var reverseMouse: Bool {
         didSet {
-            UserDefaults.standard.set(reverseMouse, forKey: "scrollReverseMouse")
+            UserDefaults.standard[.scrollReverseMouse] = reverseMouse
             reversal.update(reversalConfig)
         }
     }
     @Published var reverseVertical: Bool {
         didSet {
-            UserDefaults.standard.set(reverseVertical, forKey: "scrollReverseVertical")
+            UserDefaults.standard[.scrollReverseVertical] = reverseVertical
             reversal.update(reversalConfig)
         }
     }
     @Published var reverseHorizontal: Bool {
         didSet {
-            UserDefaults.standard.set(reverseHorizontal, forKey: "scrollReverseHorizontal")
+            UserDefaults.standard[.scrollReverseHorizontal] = reverseHorizontal
             reversal.update(reversalConfig)
         }
     }
@@ -46,20 +46,20 @@ final class ScrollTap: ObservableObject {
 
     @Published var smoothness: ScrollSmoothness {
         didSet {
-            UserDefaults.standard.set(smoothness.rawValue, forKey: "smoothScrollSmoothness")
+            UserDefaults.standard[.smoothScrollSmoothness] = smoothness
             smoother.update(smootherConfig)
         }
     }
     /// Distance multiplier; 1× scrolls 40 pt per wheel line.
     @Published var smoothSpeed: Double {
         didSet {
-            UserDefaults.standard.set(smoothSpeed, forKey: "smoothScrollSpeed")
+            UserDefaults.standard[.smoothScrollSpeed] = smoothSpeed
             smoother.update(smootherConfig)
         }
     }
     /// Apps that get the wheel unsmoothed, matched against the app under the
     /// pointer - the one the scroll goes to.
-    let smoothExceptions = AppListStore(key: "smoothScrollExceptions")
+    let smoothExceptions = AppListStore(key: .smoothScrollExceptions)
     private var exceptionIDs: Set<String> = []
 
     static let speedRange: ClosedRange<Double> = 0.5...2
@@ -92,22 +92,13 @@ final class ScrollTap: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        defaults.register(defaults: [
-            "scrollReverseTrackpad": true,
-            "scrollReverseMouse": true,
-            "scrollReverseVertical": true,
-            "scrollReverseHorizontal": false,
-            "smoothScrollSmoothness": ScrollSmoothness.medium.rawValue,
-            "smoothScrollSpeed": 1.0,
-        ])
-        reverseTrackpad = defaults.bool(forKey: "scrollReverseTrackpad")
-        reverseMouse = defaults.bool(forKey: "scrollReverseMouse")
-        reverseVertical = defaults.bool(forKey: "scrollReverseVertical")
-        reverseHorizontal = defaults.bool(forKey: "scrollReverseHorizontal")
-        smoothness = ScrollSmoothness(
-            rawValue: defaults.string(forKey: "smoothScrollSmoothness") ?? "") ?? .medium
-        smoothSpeed = min(max(defaults.double(forKey: "smoothScrollSpeed"),
-                              Self.speedRange.lowerBound), Self.speedRange.upperBound)
+        reverseTrackpad = defaults[.scrollReverseTrackpad]
+        reverseMouse = defaults[.scrollReverseMouse]
+        reverseVertical = defaults[.scrollReverseVertical]
+        reverseHorizontal = defaults[.scrollReverseHorizontal]
+        smoothness = defaults[.smoothScrollSmoothness]
+        smoothSpeed = min(max(defaults[.smoothScrollSpeed], Self.speedRange.lowerBound),
+                          Self.speedRange.upperBound)
 
         let reversal = ScrollReversal()
         let smoother = ScrollSmoother()
