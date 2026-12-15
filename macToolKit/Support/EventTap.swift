@@ -46,7 +46,7 @@ final class EventTap: ObservableObject {
     private var running = false
     private var core: EventTapCore?
     private var watchdog: Timer?
-    private var permissionPoll: Timer?
+    private var permissionWait: PermissionMonitor.Wait?
 
     init(name: String, events: [CGEventType],
          location: CGEventTapLocation = .cghidEventTap,
@@ -78,8 +78,8 @@ final class EventTap: ObservableObject {
 
     func stop() {
         running = false
-        permissionPoll?.invalidate()
-        permissionPoll = nil
+        permissionWait?.cancel()
+        permissionWait = nil
         watchdog?.invalidate()
         watchdog = nil
         core?.shutdown()
@@ -88,10 +88,10 @@ final class EventTap: ObservableObject {
     }
 
     private func waitForPermission() {
-        guard permissionPoll == nil else { return }
-        permissionPoll = Permissions.whenAccessibilityGranted { [weak self] in
+        guard permissionWait == nil else { return }
+        permissionWait = PermissionMonitor.shared.whenAccessibilityGranted { [weak self] in
             guard let self, self.running else { return }
-            self.permissionPoll = nil
+            self.permissionWait = nil
             self.attachCore()
             self.startWatchdog()
         }

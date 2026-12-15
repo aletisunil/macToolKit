@@ -269,9 +269,7 @@ private struct FeaturePage: View {
 
 private struct SetupPage: View {
     @EnvironmentObject private var appState: AppState
-    @State private var accessibilityGranted = Permissions.accessibilityGranted
-
-    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -291,7 +289,7 @@ private struct SetupPage: View {
                     step: "1",
                     title: "Grant Accessibility access",
                     detail: "Used by the window, mouse and keyboard tools and by Cut & Paste, to see input events, replace text and control windows. Peek, Color Temperature and Audio Priority need no permission.",
-                    done: accessibilityGranted, showsStatus: true
+                    done: permissions.accessibility, showsStatus: true
                 ) {
                     Button("Open Accessibility Settings…") {
                         Permissions.requestAccessibility()
@@ -320,9 +318,7 @@ private struct SetupPage: View {
                 .padding(.horizontal, 40)
                 .padding(.bottom, 8)
         }
-        .onReceive(timer) { _ in
-            accessibilityGranted = Permissions.accessibilityGranted
-        }
+        .watchesPermissions()
     }
 }
 

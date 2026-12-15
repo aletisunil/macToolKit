@@ -404,19 +404,22 @@ struct TapStatusWarning: View {
     let featureName: String
     let isEnabled: Bool
     let tapActive: Bool
+    @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
-        // The permission check only runs when there is already a problem to
-        // explain, so it stays off the normal render path.
         if isEnabled, !tapActive {
-            if Permissions.accessibilityGranted {
-                WarningRow(
-                    text: "\(featureName) has Accessibility access, but macOS didn't let it start. Retrying automatically. If it doesn't recover, quit and reopen macToolKit.",
-                    icon: "arrow.triangle.2.circlepath")
-            } else {
-                WarningRow(
-                    text: "Waiting for Accessibility permission. \(featureName) starts automatically once it's granted.")
+            Group {
+                if permissions.accessibility {
+                    WarningRow(
+                        text: "\(featureName) has Accessibility access, but macOS didn't let it start. Retrying automatically. If it doesn't recover, quit and reopen macToolKit.",
+                        icon: "arrow.triangle.2.circlepath")
+                } else {
+                    WarningRow(
+                        text: "Waiting for Accessibility permission. \(featureName) starts automatically once it's granted.")
+                }
             }
+            // Watched only while there is a problem to explain.
+            .watchesPermissions()
         }
     }
 }
@@ -790,9 +793,7 @@ private struct WindowSwitcherPane: View {
     @ObservedObject private var switcher = AppState.shared.windowSwitcher
     @ObservedObject private var shortcuts = AppState.shared.windowSwitcher.shortcuts
     @ObservedObject private var blacklist = AppState.shared.windowSwitcher.blacklist
-    @State private var screenRecordingGranted = Permissions.screenRecordingGranted
-
-    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
         HeroCard(tab: .windowSwitcher) {
@@ -953,7 +954,7 @@ private struct WindowSwitcherPane: View {
         Card {
             CardRow(title: "Screen Recording",
                     caption: "Needed for window previews. Without it the switcher shows app icons instead.") {
-                if screenRecordingGranted {
+                if permissions.screenRecording {
                     StatusChip(isOn: true, label: ("Granted", "Not granted"))
                 } else {
                     Button("Grant…") {
@@ -963,9 +964,7 @@ private struct WindowSwitcherPane: View {
                 }
             }
         }
-        .onReceive(timer) { _ in
-            screenRecordingGranted = Permissions.screenRecordingGranted
-        }
+        .watchesPermissions()
     }
 
     private func includeToggle(_ title: String, caption: String?,
@@ -1398,9 +1397,7 @@ private struct GeneralPane: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var updater = UpdaterManager.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var accessibilityGranted = Permissions.accessibilityGranted
-
-    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
         HeroCard(tab: .general) {
@@ -1471,7 +1468,7 @@ private struct GeneralPane: View {
         Card {
             CardRow(title: "Accessibility",
                     caption: "Used by every window, mouse and keyboard tool, and by Cut & Paste. Color Temperature, Peek and Audio Priority work without it.") {
-                if accessibilityGranted {
+                if permissions.accessibility {
                     StatusChip(isOn: true, label: ("Granted", "Not granted"))
                 } else {
                     Button("Grant…") {
@@ -1481,9 +1478,7 @@ private struct GeneralPane: View {
                 }
             }
         }
-        .onReceive(timer) { _ in
-            accessibilityGranted = Permissions.accessibilityGranted
-        }
+        .watchesPermissions()
     }
 }
 

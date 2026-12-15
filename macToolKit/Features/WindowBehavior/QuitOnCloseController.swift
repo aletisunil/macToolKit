@@ -39,7 +39,7 @@ final class QuitOnCloseController: ObservableObject {
     private var running = false
     private var watchers: [pid_t: AppWindowWatcher] = [:]
     private var workspaceObservers: [NSObjectProtocol] = []
-    private var permissionPoll: Timer?
+    private var permissionWait: PermissionMonitor.Wait?
     /// pids with a check already scheduled, so closing several windows at
     /// once (Close All) checks once.
     private var pendingChecks: Set<pid_t> = []
@@ -49,9 +49,9 @@ final class QuitOnCloseController: ObservableObject {
         running = true
         guard Permissions.accessibilityGranted else {
             Permissions.requestAccessibility()
-            permissionPoll = Permissions.whenAccessibilityGranted { [weak self] in
+            permissionWait = PermissionMonitor.shared.whenAccessibilityGranted { [weak self] in
                 guard let self, self.running else { return }
-                self.permissionPoll = nil
+                self.permissionWait = nil
                 self.install()
             }
             return
@@ -61,8 +61,8 @@ final class QuitOnCloseController: ObservableObject {
 
     func stop() {
         running = false
-        permissionPoll?.invalidate()
-        permissionPoll = nil
+        permissionWait?.cancel()
+        permissionWait = nil
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers.forEach(center.removeObserver)
         workspaceObservers.removeAll()

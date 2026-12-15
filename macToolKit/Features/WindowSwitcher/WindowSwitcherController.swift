@@ -127,7 +127,7 @@ final class WindowSwitcherController: ObservableObject {
     private let defaults = UserDefaults.standard
     private let tap = SwitcherTap()
     private let panel = SwitcherPanel()
-    private var permissionPoll: Timer?
+    private var permissionWait: PermissionMonitor.Wait?
     private var sinks: [AnyCancellable] = []
     private var trackerSink: AnyCancellable?
     private var frontmostObserver: NSObjectProtocol?
@@ -207,26 +207,16 @@ final class WindowSwitcherController: ObservableObject {
         guard !running else { return }
         guard Permissions.accessibilityGranted else {
             Permissions.requestAccessibility()
-            // Keep checking so the switcher comes up as soon as the user
-            // grants access — no need to toggle the feature off and on again.
-            if permissionPoll == nil {
-                permissionPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-                    Task { @MainActor in
-                        let switcher = AppState.shared.windowSwitcher
-                        guard AppState.shared.windowSwitcherEnabled else {
-                            switcher.cancelPermissionPoll()
-                            return
-                        }
-                        if Permissions.accessibilityGranted {
-                            switcher.cancelPermissionPoll()
-                            switcher.start()
-                        }
-                    }
+            // The switcher comes up as soon as the user grants access - no
+            // need to toggle the feature off and on again.
+            if permissionWait == nil {
+                permissionWait = PermissionMonitor.shared.whenAccessibilityGranted { [weak self] in
+                    self?.permissionWait = nil
+                    self?.start()
                 }
             }
             return
         }
-        cancelPermissionPoll()
         running = true
 
         tracker.start()
@@ -250,13 +240,9 @@ final class WindowSwitcherController: ObservableObject {
         })
     }
 
-    func cancelPermissionPoll() {
-        permissionPoll?.invalidate()
-        permissionPoll = nil
-    }
-
     func stop() {
-        cancelPermissionPoll()
+        permissionWait?.cancel()
+        permissionWait = nil
         hideSwitcher()
         trackerSink = nil
         if let frontmostObserver {
