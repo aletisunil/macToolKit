@@ -47,11 +47,6 @@ final class TriggerStore: ObservableObject {
         }
     }
 
-    /// Longest trigger word length — bounds the typing buffer.
-    var maxWordLength: Int {
-        triggers.map(\.word.count).max() ?? 0
-    }
-
     func match(suffixOf buffer: String) -> RewriteTrigger? {
         triggers.first { !$0.word.isEmpty && buffer.hasSuffix($0.word) }
     }

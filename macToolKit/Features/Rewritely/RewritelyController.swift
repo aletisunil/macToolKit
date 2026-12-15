@@ -3,9 +3,10 @@ import CoreGraphics
 import Combine
 
 /// Watches typing through a listen-only key tap. When the buffer ends with a
-/// configured trigger word, rewrites the focused field's text in place:
-/// Accessibility value read/write when possible, clipboard simulation as a
-/// fallback for fields that don't expose a settable AX value.
+/// configured trigger word, rewrites the focused field's text in place.
+/// Accessibility reads the field to find the text before the trigger; the
+/// result goes back in through normal selection and paste key presses.
+/// Fields that hide their value from Accessibility take a clipboard path.
 @MainActor
 final class RewritelyController: ObservableObject {
     let triggers = TriggerStore()
@@ -13,175 +14,88 @@ final class RewritelyController: ObservableObject {
 
     @Published private(set) var tapActive = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    private var permissionPoll: Timer?
-    private var watchdog: Timer?
+    private var tap: EventTap!
     private var buffer = ""
     private var busy = false
     private var interactionGeneration = 0
-    private var observers: [NSObjectProtocol] = []
+    private var activationObserver: NSObjectProtocol?
+
+    init() {
+        // A listen-only tap at the end of the session pipeline, on its own
+        // thread like every other tap: a tap on the main run loop dies with
+        // `tapDisabledByTimeout` whenever the main thread stalls. The event is
+        // decoded on the tap thread and handled on main, in arrival order.
+        tap = EventTap(name: "RewritelyTap",
+                       events: [.keyDown, .leftMouseDown, .rightMouseDown],
+                       location: .cgSessionEventTap,
+                       place: .tailAppendEventTap,
+                       options: .listenOnly) { [weak self] type, event in
+            let input = TypedInput(type: type, event: event)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.handle(input) }
+            }
+            return true
+        }
+        tap.$isActive.assign(to: &$tapActive)
+    }
 
     func start() {
-        guard tap == nil else { return }
-        guard Permissions.accessibilityGranted else {
-            Permissions.requestAccessibility()
-            // Retry until access is granted so the user doesn't have to
-            // toggle the feature again after visiting System Settings.
-            if permissionPoll == nil {
-                permissionPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-                    Task { @MainActor in
-                        let rewritely = AppState.shared.rewritely
-                        guard AppState.shared.rewritelyEnabled else {
-                            rewritely.cancelPermissionPoll()
-                            return
-                        }
-                        if Permissions.accessibilityGranted {
-                            rewritely.cancelPermissionPoll()
-                            rewritely.start()
-                        }
-                    }
-                }
-            }
-            return
+        tap.start()
+        // Switching apps means a different text field - drop the buffer.
+        guard activationObserver == nil else { return }
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.buffer = "" }
         }
-        cancelPermissionPoll()
-        attachTap()
-
-        // Switching apps means a different text field — drop the buffer.
-        if observers.isEmpty {
-            let observer = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didActivateApplicationNotification,
-                object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.buffer = "" }
-            }
-            observers.append(observer)
-        }
-        // Started even if the tap creation above failed, so it can retry.
-        startWatchdog()
-    }
-
-    /// One attempt at creating the tap. `CGEvent.tapCreate` can fail even with
-    /// Accessibility granted — most often right after login, while the window
-    /// server and TCC are still settling — and a failure here used to be
-    /// terminal: no watchdog was started, the permission poll had already been
-    /// cancelled, and nothing else called `start()` again, so trigger words
-    /// silently did nothing until the feature was toggled or the app
-    /// relaunched. The watchdog retries this every 2 s instead.
-    private func attachTap() {
-        guard tap == nil else { return }
-        let mask: CGEventMask =
-            (1 << CGEventType.keyDown.rawValue)
-            | (1 << CGEventType.leftMouseDown.rawValue)
-            | (1 << CGEventType.rightMouseDown.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .tailAppendEventTap,
-            options: .listenOnly,
-            eventsOfInterest: mask,
-            callback: rewriteTapCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque())
-        else { return }
-
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        tapActive = true
-    }
-
-    func cancelPermissionPoll() {
-        permissionPoll?.invalidate()
-        permissionPoll = nil
     }
 
     func stop() {
-        cancelPermissionPoll()
-        watchdog?.invalidate()
-        watchdog = nil
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            // Without this the server-side tap leaks (stays registered,
-            // disabled) every time the feature is toggled off.
-            CFMachPortInvalidate(tap)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        tap = nil
-        runLoopSource = nil
-        tapActive = false
+        tap.stop()
         buffer = ""
-        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
-        observers.removeAll()
-    }
-
-    func reenableAfterTimeout() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-    }
-
-    /// macOS disables taps it considers too slow. The in-callback re-enable
-    /// only fires if the disable notification is actually delivered, and this
-    /// tap's source lives on the main run loop, so a stalled main thread is
-    /// exactly when the notification is most likely to be missed. Poll as a
-    /// backstop - same watchdog EventTap and SwitcherTap run - and keep
-    /// `tapActive` honest so the settings pane stops claiming it is running.
-    private func startWatchdog() {
-        guard watchdog == nil else { return }
-        watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                guard let tap = self.tap else {
-                    // Tap creation failed earlier; keep trying rather than
-                    // leaving the feature dead until the next toggle.
-                    self.attachTap()
-                    return
-                }
-                if !CGEvent.tapIsEnabled(tap: tap) {
-                    CGEvent.tapEnable(tap: tap, enable: true)
-                }
-                self.tapActive = CGEvent.tapIsEnabled(tap: tap)
-            }
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+            self.activationObserver = nil
         }
     }
 
     // MARK: Buffer
 
-    func handle(_ event: CGEvent, type: CGEventType) {
+    /// The buffer follows the keys typed since the last click or app switch.
+    /// It is only a hint: an edit it can't follow (word delete, autocorrect,
+    /// an input method) leaves it out of step with the field, so the field
+    /// itself is checked before anything is changed (`runRewrite`).
+    private func handle(_ input: TypedInput) {
         if busy {
-            if !KeySim.isSynthetic(event) {
+            if !input.isSynthetic {
                 interactionGeneration &+= 1
             }
             return
         }
 
-        if type == .leftMouseDown || type == .rightMouseDown {
-            buffer = ""
+        guard case let .key(keyCode, flags, typed) = input.kind else {
+            buffer = "" // a click can move the caret
             return
         }
 
-        let flags = event.flags
         if flags.contains(.maskCommand) || flags.contains(.maskControl) {
             buffer = ""
             return
         }
 
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-        if keyCode == 51 { // delete
-            if !buffer.isEmpty { buffer.removeLast() }
+        if keyCode == KeyCode.delete {
+            // ⌥⌫ deletes a word, and how much that is depends on the field.
+            if flags.contains(.maskAlternate) {
+                buffer = ""
+            } else if !buffer.isEmpty {
+                buffer.removeLast()
+            }
             return
         }
 
-        var length = 0
-        var chars = [UniChar](repeating: 0, count: 4)
-        event.keyboardGetUnicodeString(maxStringLength: 4,
-                                       actualStringLength: &length,
-                                       unicodeString: &chars)
-        guard length > 0 else { return }
-        let typed = String(utf16CodeUnits: chars, count: length)
+        guard !typed.isEmpty else { return }
 
-        // Arrows/function keys land in the Unicode PUA range — cursor moved,
+        // Arrows/function keys land in the Unicode PUA range - cursor moved,
         // buffer no longer reflects what's at the insertion point.
         if typed.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }) {
             buffer = ""
@@ -217,19 +131,50 @@ final class RewritelyController: ObservableObject {
         // rewritten but can no longer be edited or copied correctly. Use AX
         // only to capture the exact text around the caret, then commit the
         // result through normal keyboard selection and paste events.
-        if let element = AXText.focusedElement(),
-           let value = AXText.value(of: element),
-           let split = Self.splitAtCursor(trigger.word, value: value,
-                                          cursor: AXText.selectedRange(of: element)) {
+        //
+        // Read off the main thread: a busy app can take its time to answer.
+        let field = await Task.detached { AXText.focusedField() }.value
+        guard interactionGeneration == generation else { return }
+
+        switch Self.target(for: trigger.word, value: field?.value, cursor: field?.cursor) {
+        case let .caret(before, after):
+            guard let element = field?.element else { return }
             await rewriteUsingAXSnapshot(trigger, element: element,
-                                         before: split.before, after: split.after,
+                                         before: before, after: after,
                                          interactionGeneration: generation)
-        } else {
+        case .clipboard:
             await rewriteViaClipboard(trigger, interactionGeneration: generation)
+        case .none:
+            // The field doesn't hold the trigger where the caret is: the
+            // buffer was out of step (see `handle`). Touch nothing.
+            return
         }
     }
 
-    private func rewriteUsingAXSnapshot(_ trigger: RewriteTrigger, element: AXUIElement,
+    enum RewriteTarget: Equatable {
+        /// The trigger sits right before the caret in a field AX can read.
+        case caret(before: String, after: String)
+        /// AX can't read the field (or can't say where the caret is), so the
+        /// keyboard has to find the text.
+        case clipboard
+        /// AX can read the field, and the trigger isn't at the caret.
+        case none
+    }
+
+    /// Where the rewrite acts, decided from the field rather than the typing
+    /// buffer. The clipboard path removes the trigger by pressing Delete
+    /// blindly, so it only runs when AX can't see the field at all, or can't
+    /// place the caret in a value that does contain the trigger.
+    static func target(for word: String, value: String?, cursor: NSRange?) -> RewriteTarget {
+        guard let value else { return .clipboard }
+        if let split = splitAtCursor(word, value: value, cursor: cursor) {
+            return .caret(before: split.before, after: split.after)
+        }
+        if cursor == nil, value.contains(word) { return .clipboard }
+        return .none
+    }
+
+    private func rewriteUsingAXSnapshot(_ trigger: RewriteTrigger, element: AXText.Element,
                                         before: String, after: String,
                                         interactionGeneration generation: Int) async {
         guard await removeTrigger(trigger.word,
@@ -243,9 +188,11 @@ final class RewritelyController: ObservableObject {
         PointerHUD.shared.show("Rewriting…")
         do {
             let rewritten = try await engine.rewrite(before, using: trigger)
-            guard interactionGeneration == generation,
-                  AXText.isFocused(element),
-                  AXText.value(of: element) == before + after else {
+            let unchanged = await Task.detached {
+                AXText.isFocused(element.element)
+                    && AXText.value(of: element.element) == before + after
+            }.value
+            guard interactionGeneration == generation, unchanged else {
                 PointerHUD.shared.flash("Rewrite cancelled: text changed")
                 return
             }
@@ -433,20 +380,35 @@ final class RewritelyController: ObservableObject {
     }
 }
 
-/// C callback — tap source scheduled on the main run loop.
-private func rewriteTapCallback(proxy: CGEventTapProxy,
-                                type: CGEventType,
-                                event: CGEvent,
-                                refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    guard let refcon else { return Unmanaged.passUnretained(event) }
-    let controller = Unmanaged<RewritelyController>.fromOpaque(refcon).takeUnretainedValue()
-
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        MainActor.assumeIsolated { controller.reenableAfterTimeout() }
-        return Unmanaged.passUnretained(event)
+/// A key or click from the tap, decoded on the tap thread. `CGEvent` isn't
+/// Sendable, so only the parts Rewritely reads cross to the main thread.
+private struct TypedInput: Sendable {
+    enum Kind: Sendable {
+        case click
+        case key(keyCode: Int64, flags: CGEventFlags, typed: String)
     }
-    // Tap source is on the main run loop; CGEvent is not Sendable.
-    nonisolated(unsafe) let unsafeEvent = event
-    MainActor.assumeIsolated { controller.handle(unsafeEvent, type: type) }
-    return Unmanaged.passUnretained(event)
+
+    let kind: Kind
+    /// Posted by Rewritely itself (`KeySim`), not typed by the user.
+    let isSynthetic: Bool
+
+    init(type: CGEventType, event: CGEvent) {
+        isSynthetic = KeySim.isSynthetic(event)
+        guard type == .keyDown else {
+            kind = .click
+            return
+        }
+        var length = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        event.keyboardGetUnicodeString(maxStringLength: 4,
+                                       actualStringLength: &length,
+                                       unicodeString: &chars)
+        kind = .key(keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+                    flags: event.flags,
+                    typed: String(utf16CodeUnits: chars, count: length))
+    }
+}
+
+private enum KeyCode {
+    static let delete: Int64 = 51
 }
