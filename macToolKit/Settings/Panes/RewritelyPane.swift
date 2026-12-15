@@ -72,15 +72,16 @@ struct RewritelyPane: View {
 
         Color.clear.frame(height: 0)
             .sheet(item: $editingTrigger) { trigger in
-                TriggerEditorSheet(trigger: trigger, problem: { word in
-                    triggers.problem(with: word, id: trigger.id)
-                }) { updated in
-                    if let index = triggers.triggers.firstIndex(where: { $0.id == updated.id }) {
-                        triggers.triggers[index] = updated
-                    } else {
-                        triggers.triggers.append(updated)
-                    }
-                }
+                TriggerEditorSheet(
+                    trigger: trigger,
+                    problem: { word in triggers.problem(with: word, id: trigger.id) },
+                    onSave: { updated in
+                        if let index = triggers.triggers.firstIndex(where: { $0.id == updated.id }) {
+                            triggers.triggers[index] = updated
+                        } else {
+                            triggers.triggers.append(updated)
+                        }
+                    })
             }
     }
 }

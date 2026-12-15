@@ -4,7 +4,7 @@ import Foundation
 /// Per-app switcher exceptions, AltTab-style: hide an app's windows from the
 /// list, and/or stop intercepting the trigger while the app is frontmost
 /// (essential for VMs and remote desktops that need the real Cmd-Tab).
-struct BlacklistEntry: Codable, Identifiable, Equatable {
+struct SwitcherExclusion: Codable, Identifiable, Equatable {
     var id: UUID
     var bundleID: String
     var name: String
@@ -24,17 +24,17 @@ struct BlacklistEntry: Codable, Identifiable, Equatable {
 }
 
 @MainActor
-final class BlacklistStore: ObservableObject {
-    @Published var entries: [BlacklistEntry] {
+final class SwitcherExclusionStore: ObservableObject {
+    @Published var entries: [SwitcherExclusion] {
         didSet { save() }
     }
 
     init() {
-        entries = UserDefaults.standard[.switcherBlacklist]
+        entries = UserDefaults.standard[.switcherExclusions]
     }
 
     private func save() {
-        UserDefaults.standard[.switcherBlacklist] = entries
+        UserDefaults.standard[.switcherExclusions] = entries
     }
 
     var hiddenBundleIDs: Set<String> {
@@ -47,6 +47,6 @@ final class BlacklistStore: ObservableObject {
 
     func add(bundleID: String, name: String) {
         guard !entries.contains(where: { $0.bundleID == bundleID }) else { return }
-        entries.append(BlacklistEntry(bundleID: bundleID, name: name))
+        entries.append(SwitcherExclusion(bundleID: bundleID, name: name))
     }
 }

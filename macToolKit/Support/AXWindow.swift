@@ -123,10 +123,28 @@ enum AXWindow {
     /// the window a button belongs to.
     static func elementAttribute(_ element: AXUIElement, _ name: String) -> AXUIElement? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID()
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success
         else { return nil }
-        return (value as! AXUIElement)
+        return Self.element(from: value)
+    }
+
+    // MARK: Typed attribute values
+    //
+    // An attribute value is any CF type the other app chose to send. `as?` to
+    // a CF type always succeeds and proves nothing, so these check the CF
+    // type ID first; only then is the cast safe.
+
+    /// `value` as an element, or nil when it is anything else.
+    static func element(from value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return unsafeDowncast(value, to: AXUIElement.self)
+    }
+
+    /// `value` as an AXValue holding `type`, or nil when it is anything else.
+    static func axValue(from value: CFTypeRef?, of type: AXValueType) -> AXValue? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        let axValue = unsafeDowncast(value, to: AXValue.self)
+        return AXValueGetType(axValue) == type ? axValue : nil
     }
 
     static func isMinimized(_ window: AXUIElement) -> Bool {
@@ -149,13 +167,13 @@ enum AXWindow {
         var value: CFTypeRef?
         if AXUIElementCopyAttributeValue(
                window, kAXPositionAttribute as CFString, &value) == .success,
-           let position = value {
-            AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin)
+           let position = axValue(from: value, of: .cgPoint) {
+            AXValueGetValue(position, .cgPoint, &frame.origin)
         }
         if AXUIElementCopyAttributeValue(
                window, kAXSizeAttribute as CFString, &value) == .success,
-           let size = value {
-            AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+           let size = axValue(from: value, of: .cgSize) {
+            AXValueGetValue(size, .cgSize, &frame.size)
         }
         return frame
     }
@@ -167,9 +185,9 @@ enum AXWindow {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
                   window, kAXCloseButtonAttribute as CFString, &value) == .success,
-              let button = value
+              let button = element(from: value)
         else { return }
-        AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+        AXUIElementPerformAction(button, kAXPressAction as CFString)
     }
 
     static func setMinimized(_ window: AXUIElement, _ minimized: Bool) {

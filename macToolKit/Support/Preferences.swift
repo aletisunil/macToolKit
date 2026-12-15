@@ -175,8 +175,9 @@ extension DefaultsKey where Value == [ShortcutSlot] {
     /// An empty list reads as one default slot (ShortcutStore).
     static var switcherShortcuts: Self { .init("switcherShortcuts", default: []) }
 }
-extension DefaultsKey where Value == [BlacklistEntry] {
-    static var switcherBlacklist: Self { .init("switcherBlacklist", default: []) }
+extension DefaultsKey where Value == [SwitcherExclusion] {
+    /// Stored under its original name, so lists saved before the rename load.
+    static var switcherExclusions: Self { .init("switcherBlacklist", default: []) }
 }
 
 // Rewritely.

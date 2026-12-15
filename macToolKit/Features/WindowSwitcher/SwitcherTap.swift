@@ -27,7 +27,7 @@ struct SwitcherTapConfig: Sendable {
     }
 
     var triggers: [Trigger] = []
-    /// Frontmost app is on the don't-intercept blacklist: let every trigger
+    /// Frontmost app is on the don't-intercept list: let every trigger
     /// chord through (VMs, remote desktops).
     var suppressTrigger = false
 }
@@ -74,9 +74,10 @@ final class SwitcherTap {
                            // during the dead window; recover it from live
                            // modifier state instead of hanging.
                            state.commitIfHoldReleased()
-                       }) { type, event in
-            !state.handle(type: type, event: event)
-        }
+                       },
+                       handler: { type, event in
+                           !state.handle(type: type, event: event)
+                       })
         tap.onWatchdog = { active in
             // A dead tap must never leave the keyboard swallowed.
             if !active { state.setActive(false) }

@@ -527,7 +527,7 @@ private struct PeekRowView: View {
                 disclosure
                 Image(nsImage: node.icon)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(
                         width: model.settings.iconSize.listPoints,
                         height: model.settings.iconSize.listPoints)

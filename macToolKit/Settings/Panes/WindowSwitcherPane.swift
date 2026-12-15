@@ -4,7 +4,7 @@ struct WindowSwitcherPane: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var switcher = AppState.shared.windowSwitcher
     @ObservedObject private var shortcuts = AppState.shared.windowSwitcher.shortcuts
-    @ObservedObject private var blacklist = AppState.shared.windowSwitcher.blacklist
+    @ObservedObject private var exclusions = AppState.shared.windowSwitcher.exclusions
     @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
@@ -140,11 +140,11 @@ struct WindowSwitcherPane: View {
             }
         }
 
-        SectionHeader(title: "Blacklist", actionTitle: "Add app…") {
-            addBlacklistApp()
+        SectionHeader(title: "Excluded apps", actionTitle: "Add app…") {
+            addExcludedApps()
         }
 
-        if blacklist.entries.isEmpty {
+        if exclusions.entries.isEmpty {
             Card {
                 Text("Hide an app's windows from the switcher, or let it keep the real shortcut (useful for VMs and remote desktops).")
                     .font(.footnote)
@@ -152,9 +152,9 @@ struct WindowSwitcherPane: View {
             }
         } else {
             Card {
-                ForEach(blacklist.entries) { entry in
-                    BlacklistRow(entry: entry, store: blacklist)
-                    if entry.id != blacklist.entries.last?.id {
+                ForEach(exclusions.entries) { entry in
+                    ExclusionRow(entry: entry, store: exclusions)
+                    if entry.id != exclusions.entries.last?.id {
                         RowDivider()
                     }
                 }
@@ -189,9 +189,9 @@ struct WindowSwitcherPane: View {
         }
     }
 
-    private func addBlacklistApp() {
-        for app in AppListStore.chooseApps(message: "Choose apps to blacklist from the window switcher.") {
-            blacklist.add(bundleID: app.bundleID, name: app.name)
+    private func addExcludedApps() {
+        for app in AppListStore.chooseApps(message: "Choose apps to exclude from the window switcher.") {
+            exclusions.add(bundleID: app.bundleID, name: app.name)
         }
     }
 }
@@ -272,11 +272,11 @@ private struct ShortcutSlotCard: View {
     }
 }
 
-private struct BlacklistRow: View {
-    let entry: BlacklistEntry
-    @ObservedObject var store: BlacklistStore
+private struct ExclusionRow: View {
+    let entry: SwitcherExclusion
+    @ObservedObject var store: SwitcherExclusionStore
 
-    private var binding: Binding<BlacklistEntry>? {
+    private var binding: Binding<SwitcherExclusion>? {
         guard let index = store.entries.firstIndex(where: { $0.id == entry.id })
         else { return nil }
         return $store.entries[index]
@@ -306,7 +306,7 @@ private struct BlacklistRow: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
-                .help("Remove from blacklist")
+                .help("Remove from excluded apps")
             }
         }
     }

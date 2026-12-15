@@ -25,7 +25,7 @@ let start = Date()
 
 func log(_ line: String) {
     let ms = String(format: "%.1f", Date().timeIntervalSince(start) * 1000)
-    logHandle.write("\(line.prefix(1)) \(ms)\(line.dropFirst(1))\n".data(using: .utf8)!)
+    logHandle.write(Data("\(line.prefix(1)) \(ms)\(line.dropFirst(1))\n".utf8))
 }
 
 final class RecordingScrollView: NSScrollView {

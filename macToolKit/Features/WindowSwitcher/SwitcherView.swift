@@ -222,7 +222,7 @@ private struct ThumbnailTile: View {
         if let thumbnail, !window.isMinimized {
             Image(decorative: thumbnail, scale: 1)
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .scaledToFit()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let icon = window.icon {
             ZStack {

@@ -35,9 +35,7 @@ enum AXText {
         var focused: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(
             systemWide, kAXFocusedUIElementAttribute as CFString, &focused)
-        guard result == .success, let focused,
-              CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        let element = focused as! AXUIElement
+        guard result == .success, let element = AXWindow.element(from: focused) else { return nil }
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
         return element
     }
@@ -56,10 +54,8 @@ enum AXText {
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(
             element, kAXSelectedTextRangeAttribute as CFString, &value)
-        guard result == .success, let value,
-              CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cfRange else { return nil }
+        guard result == .success,
+              let axValue = AXWindow.axValue(from: value, of: .cfRange) else { return nil }
         var range = CFRange()
         guard AXValueGetValue(axValue, .cfRange, &range) else { return nil }
         return NSRange(location: range.location, length: range.length)

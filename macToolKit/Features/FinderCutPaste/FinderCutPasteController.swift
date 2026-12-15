@@ -298,8 +298,7 @@ private final class FinderCutPaste: @unchecked Sendable {
         case .noValue: return false
         default: return nil
         }
-        guard let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
-        let element = focused as! AXUIElement
+        guard let element = AXWindow.element(from: focused) else { return false }
         AXUIElementSetMessagingTimeout(element, queryTimeout)
         let textRoles: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
         return AXWindow.stringAttribute(element, kAXRoleAttribute).map(textRoles.contains) ?? false

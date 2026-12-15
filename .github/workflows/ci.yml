@@ -19,6 +19,10 @@ jobs:
       - name: Install tools
         run: Scripts/ci/install-tools.sh "$RUNNER_TEMP/tools"
 
+      # Rules and the reasons for the ones turned off: .swiftlint.yml.
+      - name: Lint
+        run: swiftlint lint --strict --reporter github-actions-logging
+
       - name: Generate project
         run: xcodegen generate
 

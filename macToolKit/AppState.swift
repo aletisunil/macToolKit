@@ -124,7 +124,7 @@ final class AppState: ObservableObject {
     @Published var colorTemperatureEnabled: Bool {
         didSet {
             defaults[.colorTemperatureEnabled] = colorTemperatureEnabled
-            colorTemperatureEnabled ? colorTemperature.start() : colorTemperature.stop()
+            if colorTemperatureEnabled { colorTemperature.start() } else { colorTemperature.stop() }
         }
     }
 
@@ -145,49 +145,49 @@ final class AppState: ObservableObject {
     @Published var rewritelyEnabled: Bool {
         didSet {
             defaults[.rewritelyEnabled] = rewritelyEnabled
-            rewritelyEnabled ? rewritely.start() : rewritely.stop()
+            if rewritelyEnabled { rewritely.start() } else { rewritely.stop() }
         }
     }
 
     @Published var windowSwitcherEnabled: Bool {
         didSet {
             defaults[.windowSwitcherEnabled] = windowSwitcherEnabled
-            windowSwitcherEnabled ? windowSwitcher.start() : windowSwitcher.stop()
+            if windowSwitcherEnabled { windowSwitcher.start() } else { windowSwitcher.stop() }
         }
     }
 
     @Published var audioPriorityEnabled: Bool {
         didSet {
             defaults[.audioPriorityEnabled] = audioPriorityEnabled
-            audioPriorityEnabled ? audioPriority.start() : audioPriority.stop()
+            if audioPriorityEnabled { audioPriority.start() } else { audioPriority.stop() }
         }
     }
 
     @Published var quitOnCloseEnabled: Bool {
         didSet {
             defaults[.quitOnCloseEnabled] = quitOnCloseEnabled
-            quitOnCloseEnabled ? quitOnClose.start() : quitOnClose.stop()
+            if quitOnCloseEnabled { quitOnClose.start() } else { quitOnClose.stop() }
         }
     }
 
     @Published var maximizeWindowsEnabled: Bool {
         didSet {
             defaults[.maximizeWindowsEnabled] = maximizeWindowsEnabled
-            maximizeWindowsEnabled ? maximizeWindows.start() : maximizeWindows.stop()
+            if maximizeWindowsEnabled { maximizeWindows.start() } else { maximizeWindows.stop() }
         }
     }
 
     @Published var sideButtonsEnabled: Bool {
         didSet {
             defaults[.sideButtonsEnabled] = sideButtonsEnabled
-            sideButtonsEnabled ? sideButtons.start() : sideButtons.stop()
+            if sideButtonsEnabled { sideButtons.start() } else { sideButtons.stop() }
         }
     }
 
     @Published var finderCutPasteEnabled: Bool {
         didSet {
             defaults[.finderCutPasteEnabled] = finderCutPasteEnabled
-            finderCutPasteEnabled ? finderCutPaste.start() : finderCutPaste.stop()
+            if finderCutPasteEnabled { finderCutPaste.start() } else { finderCutPaste.stop() }
         }
     }
 

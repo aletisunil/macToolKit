@@ -32,8 +32,11 @@ struct PeekPreferencesTests {
         let saved = keys.map { ($0, store.object(forKey: $0)) }
         defer {
             for (key, value) in saved {
-                if let value { store.set(value, forKey: key) }
-                else { store.removeObject(forKey: key) }
+                if let value {
+                    store.set(value, forKey: key)
+                } else {
+                    store.removeObject(forKey: key)
+                }
             }
         }
         try body()

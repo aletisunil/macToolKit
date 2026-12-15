@@ -53,7 +53,7 @@ enum SwitcherAlignment: String, CaseIterable, Identifiable {
 /// as an opt-in Cmd-Tab replacement) and press Tab to cycle through open
 /// windows; release the modifier to focus the selected one, Escape to
 /// cancel. Up to nine shortcut slots with per-slot filters and style,
-/// window actions while open, blacklist, other-space windows via private
+/// window actions while open, excluded apps, other-space windows via private
 /// CGS APIs, and appearance preferences.
 /// Requires Accessibility permission for the event tap and window control.
 @MainActor
@@ -122,7 +122,7 @@ final class WindowSwitcherController: ObservableObject {
     let tracker = WindowTracker()
     let thumbnails = ThumbnailService()
     let shortcuts = ShortcutStore()
-    let blacklist = BlacklistStore()
+    let exclusions = SwitcherExclusionStore()
 
     private let defaults = UserDefaults.standard
     private let tap = SwitcherTap()
@@ -171,11 +171,11 @@ final class WindowSwitcherController: ObservableObject {
         assistiveFocus = defaults[.switcherAssistiveFocus]
 
         syncTracker()
-        // Shortcut or blacklist edits reach the tap thread immediately.
+        // Shortcut or exclusion edits reach the tap thread immediately.
         sinks.append(shortcuts.$slots.dropFirst().sink { [weak self] _ in
             self?.pushTapConfig()
         })
-        sinks.append(blacklist.$entries.dropFirst().sink { [weak self] _ in
+        sinks.append(exclusions.$entries.dropFirst().sink { [weak self] _ in
             self?.syncTracker()
             self?.pushTapConfig()
         })
@@ -186,7 +186,7 @@ final class WindowSwitcherController: ObservableObject {
         tracker.includeHidden = includeHidden
         tracker.includeOtherSpaces = includeOtherSpaces
         tracker.includeFullscreen = includeFullscreen
-        tracker.hiddenBundleIDs = blacklist.hiddenBundleIDs
+        tracker.hiddenBundleIDs = exclusions.hiddenBundleIDs
         if running { tracker.refresh() }
     }
 
@@ -197,7 +197,7 @@ final class WindowSwitcherController: ObservableObject {
                 .init(slot: index, holdFlag: slot.holdModifier.cgFlag,
                       keyCode: slot.key.keyCode)
             },
-            suppressTrigger: frontmost.map(blacklist.dontInterceptBundleIDs.contains)
+            suppressTrigger: frontmost.map(exclusions.dontInterceptBundleIDs.contains)
                 ?? false))
     }
 
@@ -223,7 +223,7 @@ final class WindowSwitcherController: ObservableObject {
         trackerSink = tracker.$windows.dropFirst().sink { [weak self] windows in
             self?.trackerUpdated(windows)
         }
-        // The don't-intercept blacklist needs the frontmost app at all times.
+        // The don't-intercept list needs the frontmost app at all times.
         frontmostObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil, queue: .main
@@ -320,7 +320,7 @@ final class WindowSwitcherController: ObservableObject {
 
     /// Index 0 is the current window, so alt-tab semantics start on index 1.
     /// But when the frontmost app has no visible window in the list (it has
-    /// none, it is blacklisted, or it is busy and the snapshot could not read
+    /// none, it is excluded, or it is busy and the snapshot could not read
     /// it yet), every tile is an earlier window and the first is the
     /// previous one.
     private var startIndex: Int {

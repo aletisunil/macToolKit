@@ -25,7 +25,7 @@ final class WindowTracker: ObservableObject {
     var includeHidden = true
     var includeOtherSpaces = true
     var includeFullscreen = true
-    /// Bundle ids whose windows never appear (blacklist "hide" entries).
+    /// Bundle ids whose windows never appear (exclusions set to "hide").
     var hiddenBundleIDs: Set<String> = []
 
     /// pids, most recently activated first.
@@ -360,7 +360,7 @@ final class WindowTracker: ObservableObject {
                   let ownerPID = entry[kCGWindowOwnerPID as String] as? pid_t
             else { continue }
             // Every listed window keeps its ghost record alive, including
-            // ones whose app is currently filtered out (hidden, blacklisted)
+            // ones whose app is currently filtered out (hidden, excluded)
             // — otherwise Cmd-H'ing an app would wipe its records and its
             // phantoms would come back.
             allIDs.insert(id)

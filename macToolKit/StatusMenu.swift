@@ -494,8 +494,10 @@ private final class MenuToggleRowContent: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: Metrics.font,
-                                                         .foregroundColor: color]
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: Metrics.font,
+            .foregroundColor: color,
+        ]
         let size = (title as NSString).size(withAttributes: attributes)
         (title as NSString).draw(at: NSPoint(x: Metrics.titleX,
                                              y: ((bounds.height - size.height) / 2).rounded()),

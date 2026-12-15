@@ -1,0 +1,42 @@
+# SwiftLint, run in CI with --strict: any finding fails the build.
+# Formatting is left to the author; these are the rules that catch mistakes
+# or keep the code consistent without reflowing it.
+
+included:
+  - macToolKit
+  - PeekExtension
+  - macToolKitTests
+  - Scripts
+
+disabled_rules:
+  # Geometry, colour and event code uses short names on purpose (x, y, r, g,
+  # b, ok, up); longer ones would read worse.
+  - identifier_name
+  # Size and shape metrics flag long but coherent code (an event callback, a
+  # settings pane, a 3-value tuple) and say nothing about whether it is right.
+  - file_length
+  - type_body_length
+  - function_body_length
+  - cyclomatic_complexity
+  - function_parameter_count
+  - large_tuple
+  # Lists use two styles on purpose: one element per line with a trailing
+  # comma, or a short list whose closing bracket hugs the last element.
+  - trailing_comma
+
+opt_in_rules:
+  - empty_count
+  - first_where
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - redundant_nil_coalescing
+  - sorted_first_last
+
+line_length:
+  warning: 120
+  ignores_comments: true
+  ignores_urls: true
+  # Settings captions and HUD messages are single sentences; wrapping a
+  # string literal across lines would hurt more than the long line.
+  excluded_lines_patterns:
+    - '"[^"]{50,}"'

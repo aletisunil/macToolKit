@@ -94,7 +94,20 @@ func focusedWindow(_ bundleID: String) -> AXUIElement {
     guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString,
                                         &window) == .success, let window
     else { fail("\(bundleID) has no focused window") }
-    return window as! AXUIElement
+    guard let element = asElement(window) else { fail("\(bundleID)'s focused window is not an element") }
+    return element
+}
+
+// An attribute value is any CF type the app sent; `as?` to a CF type always
+// succeeds, so check the CF type ID before casting.
+func asElement(_ value: CFTypeRef?) -> AXUIElement? {
+    guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return unsafeDowncast(value, to: AXUIElement.self)
+}
+
+func asAXValue(_ value: CFTypeRef?) -> AXValue? {
+    guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    return unsafeDowncast(value, to: AXValue.self)
 }
 
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -106,11 +119,11 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 func frame(of element: AXUIElement) -> CGRect {
     var origin = CGPoint.zero
     var size = CGSize.zero
-    if let value = attribute(element, kAXPositionAttribute) {
-        AXValueGetValue(value as! AXValue, .cgPoint, &origin)
+    if let value = asAXValue(attribute(element, kAXPositionAttribute)) {
+        AXValueGetValue(value, .cgPoint, &origin)
     }
-    if let value = attribute(element, kAXSizeAttribute) {
-        AXValueGetValue(value as! AXValue, .cgSize, &size)
+    if let value = asAXValue(attribute(element, kAXSizeAttribute)) {
+        AXValueGetValue(value, .cgSize, &size)
     }
     return CGRect(origin: origin, size: size)
 }
@@ -146,8 +159,8 @@ func children(of element: AXUIElement) -> [AXUIElement] {
 
 /// The process's menu bar extra (status item).
 func statusItem(_ name: String) -> AXUIElement {
-    guard let bar = attribute(process(named: name), kAXExtrasMenuBarAttribute),
-          let item = children(of: bar as! AXUIElement).first
+    guard let bar = asElement(attribute(process(named: name), kAXExtrasMenuBarAttribute)),
+          let item = children(of: bar).first
     else { fail("\(name) has no menu bar extra") }
     return item
 }
@@ -385,8 +398,8 @@ case "button":
     case "min": kAXMinimizeButtonAttribute
     default: kAXFullScreenButtonAttribute
     }
-    guard let button = attribute(window, name) else { fail("no \(args[3]) button") }
-    let rect = frame(of: button as! AXUIElement)
+    guard let button = asElement(attribute(window, name)) else { fail("no \(args[3]) button") }
+    let rect = frame(of: button)
     let fullScreen = attribute(window, "AXFullScreen") as? Bool ?? false
     print(Int(rect.midX), Int(rect.midY), fullScreen)
 
@@ -465,7 +478,8 @@ case "menu":
 
 case "menurow":
     let menu = children(of: statusItem(args[2])).first { attribute($0, kAXRoleAttribute) as? String == kAXMenuRole }
-    guard let menu, let row = children(of: menu).first(where: { attribute($0, kAXTitleAttribute) as? String == args[3] })
+    guard let menu,
+          let row = children(of: menu).first(where: { attribute($0, kAXTitleAttribute) as? String == args[3] })
     else { fail("no open menu row \(args[3])") }
     let rect = frame(of: row)
     let selected = (attribute(row, kAXSelectedAttribute) as? Bool ?? false) ? "selected" : "-"

@@ -51,13 +51,23 @@ let entries: [(px: Int, size: String, scale: Int)] = [
 
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 
+func write(_ data: Data, to path: String) {
+    do {
+        try data.write(to: URL(fileURLWithPath: path))
+    } catch {
+        fatalError("could not write \(path): \(error)")
+    }
+}
+
 var images: [[String: String]] = []
 for entry in entries {
     let filename = "icon_\(entry.size)@\(entry.scale)x.png"
     guard let data = render(px: entry.px) else { fatalError("render failed \(entry.px)") }
-    try! data.write(to: URL(fileURLWithPath: "\(outDir)/\(filename)"))
-    images.append(["size": entry.size, "idiom": "mac",
-                   "filename": filename, "scale": "\(entry.scale)x"])
+    write(data, to: "\(outDir)/\(filename)")
+    images.append([
+        "size": entry.size, "idiom": "mac",
+        "filename": filename, "scale": "\(entry.scale)x",
+    ])
     print("wrote \(filename)")
 }
 
@@ -65,6 +75,7 @@ let contents: [String: Any] = [
     "images": images,
     "info": ["version": 1, "author": "xcode"],
 ]
-let json = try! JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys])
-try! json.write(to: URL(fileURLWithPath: "\(outDir)/Contents.json"))
+guard let json = try? JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys])
+else { fatalError("could not encode Contents.json") }
+write(json, to: "\(outDir)/Contents.json")
 print("wrote Contents.json")

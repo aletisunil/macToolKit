@@ -71,8 +71,9 @@ actor FolderScanner {
     /// closing the panel abandons the walk promptly.
     /// Nonisolated on purpose: the walk can run for seconds and must not
     /// serialize against the shallow `list` calls on the actor.
-    nonisolated func deepStats(of url: URL,
-                   onProgress: @escaping @Sendable (PeekDeepStats) -> Void) -> PeekDeepStats {
+    nonisolated func deepStats(
+        of url: URL, onProgress: @escaping @Sendable (PeekDeepStats) -> Void
+    ) -> PeekDeepStats {
         var bytes: Int64 = 0
         var files = 0
         var folderBytes: [URL: Int64] = [:]
