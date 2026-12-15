@@ -19,6 +19,10 @@ import CoreGraphics
 ///
 /// Taps sit at the HID level, ahead of other apps' taps, unless told
 /// otherwise.
+///
+/// Every tap in the app is one of these, so the lifecycle above lives in one
+/// place. A feature that needs more (the window switcher's stuck-modifier
+/// recovery) hooks in through `onDisabled` and `onWatchdog`.
 @MainActor
 final class EventTap: ObservableObject {
     typealias Handler = @Sendable (CGEventType, CGEvent) -> Bool
@@ -33,6 +37,11 @@ final class EventTap: ObservableObject {
     private let place: CGEventTapPlacement
     private let options: CGEventTapOptions
     private let handler: Handler
+    private let onDisabled: (@Sendable () -> Void)?
+
+    /// Runs on every watchdog tick (2 s), after the tap was re-enabled if it
+    /// had to be, with whether the tap is live.
+    var onWatchdog: (@MainActor (_ isActive: Bool) -> Void)?
 
     private var running = false
     private var core: EventTapCore?
@@ -42,12 +51,15 @@ final class EventTap: ObservableObject {
     init(name: String, events: [CGEventType],
          location: CGEventTapLocation = .cghidEventTap,
          place: CGEventTapPlacement = .headInsertEventTap,
-         options: CGEventTapOptions = .defaultTap, handler: @escaping Handler) {
+         options: CGEventTapOptions = .defaultTap,
+         onDisabled: (@Sendable () -> Void)? = nil,
+         handler: @escaping Handler) {
         self.name = name
         self.mask = events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         self.location = location
         self.place = place
         self.options = options
+        self.onDisabled = onDisabled
         self.handler = handler
     }
 
@@ -87,7 +99,7 @@ final class EventTap: ObservableObject {
 
     private func attachCore() {
         guard core == nil else { return }
-        let core = EventTapCore(handler: handler)
+        let core = EventTapCore(handler: handler, onDisabled: onDisabled)
         self.core = core
         core.start(name: name, mask: mask, location: location, place: place,
                    options: options) { [weak self] ok in
@@ -108,10 +120,12 @@ final class EventTap: ObservableObject {
                 guard let self else { return }
                 guard let core = self.core else {
                     self.attachCore()
+                    self.onWatchdog?(false)
                     return
                 }
                 let enabled = core.ensureEnabled()
                 if self.isActive != enabled { self.isActive = enabled }
+                self.onWatchdog?(enabled)
             }
         }
     }
@@ -121,14 +135,16 @@ final class EventTap: ObservableObject {
 /// across threads, so state is guarded by a lock rather than an actor.
 private final class EventTapCore: @unchecked Sendable {
     let handler: EventTap.Handler
+    let onDisabled: (@Sendable () -> Void)?
 
     private let lock = NSLock()
     private var tap: CFMachPort?
     private var runLoop: CFRunLoop?
     private var cancelled = false
 
-    init(handler: @escaping EventTap.Handler) {
+    init(handler: @escaping EventTap.Handler, onDisabled: (@Sendable () -> Void)?) {
         self.handler = handler
+        self.onDisabled = onDisabled
     }
 
     func start(name: String, mask: CGEventMask, location: CGEventTapLocation,
@@ -223,6 +239,7 @@ private func eventTapCallback(proxy: CGEventTapProxy,
 
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         core.reenable()
+        core.onDisabled?()
         return Unmanaged.passUnretained(event)
     }
     return core.handler(type, event) ? Unmanaged.passUnretained(event) : nil

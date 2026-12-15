@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import Combine
 
 /// Semantic commands decoded from raw key events on the tap thread and
 /// delivered to the controller on the main queue, in order.
@@ -32,19 +33,20 @@ struct SwitcherTapConfig: Sendable {
 }
 
 /// Intercepts the trigger chords (⌥Tab, ⌘Tab, … — up to nine slots) with a
-/// modifying CGEventTap and, while the switcher is visible, swallows
+/// modifying event tap and, while the switcher is visible, swallows
 /// keyboard input and turns it into `SwitcherKeyEvent`s. `flagsChanged`
 /// (the modifier release that commits) is always passed through so modifier
 /// state stays consistent system-wide. A ⌘Tab slot swallows the chord at
 /// `.headInsertEventTap` before the Dock's switcher sees it.
 ///
-/// Same threading model as `EventTap`: the tap lives on a dedicated thread
-/// with its own run loop, a watchdog re-enables it if macOS disables it, and
-/// the callback does near-zero work. Requires Accessibility permission.
+/// The tap itself is an `EventTap` (own thread, watchdog, retries); this adds
+/// the switcher's key handling and its recovery from a lost modifier release.
+/// Requires Accessibility permission.
 @MainActor
 final class SwitcherTap {
-    private var core: SwitcherTapCore?
-    private var watchdog: Timer?
+    private let state = SwitcherTapState()
+    private var tap: EventTap!
+    private var activeSink: AnyCancellable?
 
     private(set) var tapActive = false
 
@@ -52,114 +54,73 @@ final class SwitcherTap {
     /// itself for the keyboard flow; the controller overrides it when the
     /// switcher hides for another reason (mouse click, feature disabled).
     var switcherVisible: Bool {
-        get { core?.isActive ?? false }
-        set { core?.setActive(newValue) }
+        get { state.isActive }
+        set { state.setActive(newValue) }
     }
 
+    /// Survives a stop/start cycle (permission poll, toggle).
     func setConfig(_ config: SwitcherTapConfig) {
-        pendingConfig = config
-        core?.setConfig(config)
+        state.setConfig(config)
     }
 
-    /// Config survives a stop/start cycle (permission poll, toggle).
-    private var pendingConfig = SwitcherTapConfig()
-
-    /// Retained so the watchdog can rebuild the tap after a failed creation.
-    private var handler: (@MainActor (SwitcherKeyEvent) -> Void)?
-    private var completion: (@MainActor (Bool) -> Void)?
+    init() {
+        let state = self.state
+        tap = EventTap(name: "SwitcherTap",
+                       events: [.keyDown, .keyUp, .flagsChanged],
+                       location: .cgSessionEventTap,
+                       place: .headInsertEventTap,
+                       onDisabled: {
+                           // The modifier-release that commits may have landed
+                           // during the dead window; recover it from live
+                           // modifier state instead of hanging.
+                           state.commitIfHoldReleased()
+                       }) { type, event in
+            !state.handle(type: type, event: event)
+        }
+        tap.onWatchdog = { active in
+            // A dead tap must never leave the keyboard swallowed.
+            if !active { state.setActive(false) }
+            // Backstop for a modifier-release lost entirely, with no
+            // follow-up event to trigger the per-event recovery.
+            state.commitIfHoldReleased()
+        }
+    }
 
     func start(handler: @escaping @MainActor (SwitcherKeyEvent) -> Void,
                completion: @escaping @MainActor (Bool) -> Void) {
-        guard core == nil else { return }
-        self.handler = handler
-        self.completion = completion
-        attachCore()
-        startWatchdog()
-    }
-
-    /// One attempt at creating the tap. `CGEvent.tapCreate` can fail even with
-    /// Accessibility granted — most often right after login, while the
-    /// window server and TCC are still settling — and a failure here used to
-    /// be terminal: the core was dropped, the watchdog bailed on the nil core,
-    /// and the controller's `running` flag kept `start()` from being called
-    /// again. The trigger chord then fell through to the system switcher until
-    /// the feature was toggled or the app relaunched. The watchdog retries
-    /// this every 2 s instead.
-    private func attachCore() {
-        guard core == nil, let handler else { return }
-        let core = SwitcherTapCore { event in
+        state.setEmitter { event in
             // main-queue dispatch keeps events FIFO; Task {} would not.
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { handler(event) }
             }
         }
-        core.setConfig(pendingConfig)
-        self.core = core
-        core.start { ok in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard self.core === core else { return }
-                    self.tapActive = ok
-                    if !ok { self.core = nil }
-                    self.completion?(ok)
-                }
-            }
+        activeSink = tap.$isActive.dropFirst().removeDuplicates().sink { [weak self] active in
+            self?.tapActive = active
+            completion(active)
         }
+        tap.start()
     }
 
     func stop() {
-        watchdog?.invalidate()
-        watchdog = nil
-        core?.shutdown()
-        core = nil
-        handler = nil
-        completion = nil
+        tap.stop()
+        activeSink = nil
+        state.setActive(false)
+        state.setEmitter(nil)
         tapActive = false
-    }
-
-    /// Backstop for `tapDisabledByTimeout` disables whose notification never
-    /// reaches the callback. Also drops the swallow state if the tap died so
-    /// the keyboard can never get stuck.
-    private func startWatchdog() {
-        guard watchdog == nil else { return }
-        watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                guard let core = self.core else {
-                    // Tap creation failed earlier; keep trying rather than
-                    // leaving the chord to the system switcher forever.
-                    self.attachCore()
-                    return
-                }
-                self.tapActive = core.ensureEnabled()
-                if !self.tapActive { core.setActive(false) }
-                // Backstop for a modifier-release lost entirely, with no
-                // follow-up event to trigger the per-event recovery above.
-                core.commitIfHoldReleased()
-            }
-        }
     }
 }
 
-/// Owns the CGEventTap and its thread. Shared with the C callback across
-/// threads, so state is guarded by a lock rather than an actor.
-private final class SwitcherTapCore: @unchecked Sendable {
+/// The switcher's key handling, run on the tap thread for every key event.
+/// Shared with the main thread, so state is guarded by a lock.
+private final class SwitcherTapState: @unchecked Sendable {
     private let lock = NSLock()
-    private var tap: CFMachPort?
-    private var runLoop: CFRunLoop?
-    private var cancelled = false
     private var active = false
     /// The hold modifier and cycle key of the trigger that opened the
     /// switcher; release of this modifier commits.
     private var activeHoldFlag = CGEventFlags.maskAlternate
     private var activeKeyCode: Int64 = KeyCode.tab
     private var config = SwitcherTapConfig()
-
-    private let emit: @Sendable (SwitcherKeyEvent) -> Void
-
-    init(emit: @escaping @Sendable (SwitcherKeyEvent) -> Void) {
-        self.emit = emit
-    }
+    private var emitter: (@Sendable (SwitcherKeyEvent) -> Void)?
 
     var isActive: Bool { lock.withLock { active } }
 
@@ -171,86 +132,12 @@ private final class SwitcherTapCore: @unchecked Sendable {
         lock.withLock { config = value }
     }
 
-    func start(completion: @escaping @Sendable (Bool) -> Void) {
-        let thread = Thread { [self] in
-            let mask = CGEventMask(
-                1 << CGEventType.keyDown.rawValue
-                    | 1 << CGEventType.keyUp.rawValue
-                    | 1 << CGEventType.flagsChanged.rawValue)
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: switcherTapCallback,
-                userInfo: Unmanaged.passUnretained(self).toOpaque())
-            else {
-                completion(false)
-                return
-            }
-
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-
-            // shutdown() may have raced ahead of tap creation; if so, tear
-            // the tap down here instead of leaving it running unowned.
-            let abort = lock.withLock {
-                if cancelled { return true }
-                self.tap = tap
-                self.runLoop = CFRunLoopGetCurrent()
-                return false
-            }
-            if abort {
-                CGEvent.tapEnable(tap: tap, enable: false)
-                CFMachPortInvalidate(tap)
-                completion(false)
-                return
-            }
-
-            completion(true)
-            CFRunLoopRun() // until shutdown() stops it
-        }
-        thread.name = "SwitcherTap"
-        thread.qualityOfService = .userInteractive
-        thread.start()
+    func setEmitter(_ value: (@Sendable (SwitcherKeyEvent) -> Void)?) {
+        lock.withLock { emitter = value }
     }
 
-    func shutdown() {
-        let (tap, runLoop): (CFMachPort?, CFRunLoop?) = lock.withLock {
-            cancelled = true
-            active = false
-            defer {
-                self.tap = nil
-                self.runLoop = nil
-            }
-            return (self.tap, self.runLoop)
-        }
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            // Without this the server-side tap leaks (stays registered,
-            // disabled) every time the feature is toggled off.
-            CFMachPortInvalidate(tap)
-        }
-        if let runLoop {
-            CFRunLoopStop(runLoop)
-        }
-    }
-
-    /// Re-enables the tap if the system disabled it. Returns whether the tap
-    /// is live afterwards.
-    func ensureEnabled() -> Bool {
-        guard let tap = lock.withLock({ self.tap }) else { return false }
-        if !CGEvent.tapIsEnabled(tap: tap) {
-            CGEvent.tapEnable(tap: tap, enable: true)
-        }
-        return CGEvent.tapIsEnabled(tap: tap)
-    }
-
-    func reenableAfterTimeout() {
-        if let tap = lock.withLock({ self.tap }) {
-            CGEvent.tapEnable(tap: tap, enable: true)
-        }
+    private func emit(_ event: SwitcherKeyEvent) {
+        lock.withLock { emitter }?(event)
     }
 
     /// Safety net for the AltTab lesson that keyboard events are unreliable —
@@ -392,25 +279,4 @@ private final class SwitcherTapCore: @unchecked Sendable {
         else { return nil }
         return text
     }
-}
-
-/// C callback — runs on the dedicated tap thread. SwitcherTapCore is kept
-/// alive by the thread's closure for as long as the run loop (and thus this
-/// callback) can fire, so the unretained reference is safe.
-private func switcherTapCallback(proxy: CGEventTapProxy,
-                                 type: CGEventType,
-                                 event: CGEvent,
-                                 refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    guard let refcon else { return Unmanaged.passUnretained(event) }
-    let core = Unmanaged<SwitcherTapCore>.fromOpaque(refcon).takeUnretainedValue()
-
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        core.reenableAfterTimeout()
-        // The modifier-release that commits may have landed during the dead
-        // window; recover it from live modifier state instead of hanging.
-        core.commitIfHoldReleased()
-        return Unmanaged.passUnretained(event)
-    }
-
-    return core.handle(type: type, event: event) ? nil : Unmanaged.passUnretained(event)
 }
