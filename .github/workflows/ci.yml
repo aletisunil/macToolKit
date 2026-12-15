@@ -14,10 +14,10 @@ jobs:
   build-and-test:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Install xcodegen
-        run: brew install xcodegen
+      - name: Install tools
+        run: Scripts/ci/install-tools.sh "$RUNNER_TEMP/tools"
 
       - name: Generate project
         run: xcodegen generate

@@ -12,7 +12,7 @@ jobs:
   release:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # Full history: release.sh derives CFBundleVersion from
           # `git rev-list --count HEAD`; a shallow clone would pin it to 1
@@ -20,7 +20,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install tools
-        run: brew install xcodegen create-dmg
+        run: Scripts/ci/install-tools.sh "$RUNNER_TEMP/tools"
 
       - name: Import Developer ID certificate
         env:
@@ -100,7 +100,7 @@ jobs:
 
       - name: Checkout tap
         if: steps.gate.outputs.skip != 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: aletisunil/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}

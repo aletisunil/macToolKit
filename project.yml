@@ -5,9 +5,12 @@ options:
     macOS: "26.0"
   createIntermediateGroups: true
 packages:
+  # Pinned exactly: the project file (and so Package.resolved) is generated
+  # and not committed, so a range would let every build - releases included -
+  # pick up whatever Sparkle shipped last. Raise this on purpose.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: "2.7.0"
+    exactVersion: "2.9.4"
 settings:
   base:
     SWIFT_VERSION: "6.0"
