@@ -5,7 +5,9 @@
 # Debug build's menu; results are read back from its defaults,
 # Accessibility and screen pixels.
 #
-#   Scripts/e2e/status-menu.sh [output-dir]
+#   Scripts/e2e/status-menu.sh [output-dir] [app]
+#
+# app defaults to the newest Debug build in build/dd or DerivedData.
 #
 # Needs: a Debug build (xcodebuild ... -configuration Debug build) and a
 # shell with Accessibility and Screen Recording access (`hid trust`). It
@@ -34,8 +36,9 @@ ABOVE="Scroll Reverser"; BELOW="Rewritely"; BELOW_KEY=rewritelyEnabled
 STARTED=$(date '+%Y-%m-%d %H:%M:%S')
 FAILURES=0
 
-APP=$(ls -d ~/Library/Developer/Xcode/DerivedData/macToolKit-*/Build/Products/Debug/"macToolKit Debug.app" 2>/dev/null | head -1)
-[[ -n $APP ]] || { echo "No Debug build found - build the macToolKit scheme in Debug first."; exit 100; }
+APP=${2:-$(ls -td "$ROOT"/build/dd/Build/Products/Debug/"macToolKit Debug.app" \
+  ~/Library/Developer/Xcode/DerivedData/macToolKit-*/Build/Products/Debug/"macToolKit Debug.app" 2>/dev/null | head -1)}
+[[ -d $APP ]] || { echo "No Debug build found - build the macToolKit scheme in Debug first."; exit 100; }
 
 HID=$WORK/hid
 swiftc -O "$ROOT/Scripts/e2e/hid.swift" -o "$HID" || exit 100
