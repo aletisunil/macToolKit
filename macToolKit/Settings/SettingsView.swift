@@ -571,6 +571,17 @@ private struct RewritelyPane: View {
                       isEnabled: appState.rewritelyEnabled,
                       tapActive: rewritely.tapActive)
 
+        let unreachable = triggers.unreachable
+        if !unreachable.isEmpty {
+            Card {
+                ForEach(unreachable) { trigger in
+                    WarningRow(
+                        text: "\(trigger.word) can never fire: another trigger fires first while you type it. Edit or remove one of them.",
+                        icon: "exclamationmark.triangle.fill")
+                }
+            }
+        }
+
         SectionHeader(title: "Triggers", actionTitle: "Add Trigger") {
             editingTrigger = RewriteTrigger(
                 word: "",
@@ -610,7 +621,9 @@ private struct RewritelyPane: View {
 
         Color.clear.frame(height: 0)
             .sheet(item: $editingTrigger) { trigger in
-                TriggerEditorSheet(trigger: trigger) { updated in
+                TriggerEditorSheet(trigger: trigger, problem: { word in
+                    triggers.problem(with: word, id: trigger.id)
+                }) { updated in
                     if let index = triggers.triggers.firstIndex(where: { $0.id == updated.id }) {
                         triggers.triggers[index] = updated
                     } else {
@@ -1551,25 +1564,41 @@ struct TriggerEditorSheet: View {
     @State private var prompt: String
     private let id: UUID
     private let isNew: Bool
+    private let problem: (String) -> String?
     private let onSave: (RewriteTrigger) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    init(trigger: RewriteTrigger, onSave: @escaping (RewriteTrigger) -> Void) {
+    init(trigger: RewriteTrigger, problem: @escaping (String) -> String?,
+         onSave: @escaping (RewriteTrigger) -> Void) {
         _word = State(initialValue: trigger.word)
         _prompt = State(initialValue: trigger.prompt)
         id = trigger.id
         isNew = trigger.word.isEmpty
+        self.problem = problem
         self.onSave = onSave
     }
 
+    private var trimmedWord: String {
+        word.trimmingCharacters(in: .whitespaces)
+    }
+
     var body: some View {
+        let wordProblem = problem(trimmedWord)
         VStack(alignment: .leading, spacing: 12) {
             Text(isNew ? "New Trigger" : "Edit Trigger")
                 .font(.headline)
-            TextField("Trigger word", text: $word, prompt: Text("fxx"))
+            TextField("Trigger word", text: $word, prompt: Text(";;name"))
                 .font(.body.monospaced())
                 .textFieldStyle(.roundedBorder)
-            Text("Prompt — {{text}} marks where the field's text goes.")
+            // An empty field needs no message: Save is simply not available yet.
+            if let wordProblem, !trimmedWord.isEmpty {
+                WarningRow(text: wordProblem, icon: "exclamationmark.triangle.fill")
+            } else if TriggerStore.isPlainWord(trimmedWord) {
+                WarningRow(
+                    text: "Words of letters only also fire at the end of ordinary words. Start it with a symbol, such as ;;\(trimmedWord).",
+                    icon: "lightbulb")
+            }
+            Text("Prompt - {{text}} marks where the field's text goes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             TextEditor(text: $prompt)
@@ -1586,13 +1615,12 @@ struct TriggerEditorSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    let trimmed = word.trimmingCharacters(in: .whitespaces)
-                    guard !trimmed.isEmpty else { return }
-                    onSave(RewriteTrigger(id: id, word: trimmed, prompt: prompt))
+                    guard problem(trimmedWord) == nil else { return }
+                    onSave(RewriteTrigger(id: id, word: trimmedWord, prompt: prompt))
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(word.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(wordProblem != nil)
             }
         }
         .padding(16)

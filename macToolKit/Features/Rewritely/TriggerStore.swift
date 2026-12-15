@@ -47,7 +47,58 @@ final class TriggerStore: ObservableObject {
         }
     }
 
+    /// The longest trigger the buffer ends with. A short word can be the end
+    /// of a longer one (";;fix" and "x;;fix"), and the longer one is the one
+    /// that was typed.
     func match(suffixOf buffer: String) -> RewriteTrigger? {
-        triggers.first { !$0.word.isEmpty && buffer.hasSuffix($0.word) }
+        triggers
+            .filter { !$0.word.isEmpty && buffer.hasSuffix($0.word) }
+            .max { $0.word.count < $1.word.count }
+    }
+
+    // MARK: Validation
+
+    /// Why `word` can't be saved as the trigger with this `id`, or nil.
+    func problem(with word: String, id: UUID) -> String? {
+        if word.isEmpty { return "Enter a trigger word." }
+        if word.contains(where: \.isWhitespace) { return "A trigger word can't contain spaces." }
+        for other in triggers where other.id != id {
+            if other.word == word {
+                return "\(word) is already a trigger."
+            }
+            if Self.firesInside(other.word, word) {
+                return "\(other.word) would fire before \(word) is fully typed."
+            }
+            if Self.firesInside(word, other.word) {
+                return "\(other.word) could never fire: \(word) fires while you type it."
+            }
+        }
+        return nil
+    }
+
+    /// Whether typing `long` fires `short` on the way: `short` ends somewhere
+    /// inside `long`, before its last character. The buffer is checked after
+    /// every key, so `long` is then never reached.
+    static func firesInside(_ short: String, _ long: String) -> Bool {
+        !short.isEmpty && short.count < long.count && long.dropLast().contains(short)
+    }
+
+    /// A word of letters only also ends ordinary words ("fix" ends "prefix").
+    static func isPlainWord(_ word: String) -> Bool {
+        !word.isEmpty && word.allSatisfy(\.isLetter)
+    }
+
+    /// Saved triggers that can never fire, from before the editor checked
+    /// for conflicts: another trigger fires while they are typed, or an
+    /// earlier one has the same word.
+    var unreachable: [RewriteTrigger] {
+        triggers.enumerated().compactMap { index, trigger in
+            let blocked = triggers.enumerated().contains { otherIndex, other in
+                otherIndex != index
+                    && (Self.firesInside(other.word, trigger.word)
+                        || (other.word == trigger.word && otherIndex < index))
+            }
+            return blocked ? trigger : nil
+        }
     }
 }
