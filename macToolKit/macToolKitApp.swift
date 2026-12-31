@@ -26,8 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppState.shared.hasCompletedOnboarding {
             AppState.shared.startEnabledFeatures()
         } else if isDefaultLaunch(notification) {
-            // Features (and their permission prompts) wait until the user
-            // finishes the welcome flow.
+            // The setup starts what is turned on in it, and explains the
+            // permission before macOS asks for it.
             OnboardingWindowController.shared.show()
         }
         // Otherwise: launched at login with onboarding still pending. Opening
@@ -49,11 +49,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.shutdown()
     }
 
-    // Clicking the dock icon (when visible) opens settings.
+    // Clicking the dock icon (when visible) opens settings, or the setup for
+    // as long as that is unfinished.
     func applicationShouldHandleReopen(_ sender: NSApplication,
                                        hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
-            SettingsWindowController.shared.show()
+            if AppState.shared.hasCompletedOnboarding {
+                SettingsWindowController.shared.show()
+            } else {
+                OnboardingWindowController.shared.show()
+            }
         }
         return true
     }

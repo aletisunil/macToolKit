@@ -77,9 +77,17 @@ final class GammaController {
         CGDisplayRestoreColorSyncSettings()
     }
 
-    /// Blackbody RGB multipliers (Tanner Helland approximation, as used by
-    /// Redshift/f.lux-alikes). Returns channel scales normalized to 0...1.
+    /// Channel scales of 0...1 for a color temperature. Daylight leaves the
+    /// display exactly as it is.
     nonisolated static func whitepoint(kelvin: Double) -> (r: Double, g: Double, b: Double) {
+        let color = blackbody(kelvin: kelvin)
+        let day = blackbody(kelvin: ColorTemperatureController.dayKelvin)
+        return (min(color.r / day.r, 1), min(color.g / day.g, 1), min(color.b / day.b, 1))
+    }
+
+    /// Blackbody RGB, 0...1 (Tanner Helland approximation, as used by
+    /// Redshift/f.lux-alikes). Its white is at 6600 K, slightly above daylight.
+    nonisolated private static func blackbody(kelvin: Double) -> (r: Double, g: Double, b: Double) {
         let t = min(max(kelvin, 1000), 12000) / 100
 
         let r: Double

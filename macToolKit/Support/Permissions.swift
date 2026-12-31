@@ -8,10 +8,62 @@ enum Permissions {
         AXIsProcessTrusted()
     }
 
-    /// Shows the system prompt that offers to open Accessibility settings.
+    /// Asks macOS for access. It shows an alert that offers to open System
+    /// Settings; since macOS 27.3 it shows nothing, but offers macToolKit
+    /// behind the "+" button there.
     static func requestAccessibility() {
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
+        var options: [String: Any] = allApplications
+        options["AXTrustedCheckOptionPrompt"] = true
+        AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    /// False while the setup window is open: it explains the access on a page
+    /// of its own, so a tool turned on there waits without macOS's alert.
+    static var toolsMayPrompt = true
+
+    /// For a tool that starts without the access it needs.
+    static func requestAccessibilityForTool() {
+        if toolsMayPrompt { requestAccessibility() }
+    }
+
+    // macOS 27.3 split the permission: an app can be allowed to control only
+    // some apps, and `AXIsProcessTrusted` says yes to that too.
+
+    /// Allowed to control some apps, but not all: the tools would work in
+    /// those and do nothing in the others.
+    static var accessibilityLimited: Bool {
+        !allApplications.isEmpty && AXIsProcessTrusted()
+            && !AXIsProcessTrustedWithOptions(allApplications as CFDictionary)
+    }
+
+    /// What to do about it in System Settings.
+    static let limitedAccessHelp = "macToolKit is allowed in some apps only. In the list, click the info button "
+        + "next to it and turn on “Control Your Entire Mac and All Apps”."
+
+    /// Since macOS 27.3 the user adds an app to the list with the "+" button
+    /// instead of turning on a switch.
+    static var accessibilityIsAddedByUser: Bool { !allApplications.isEmpty }
+
+    /// What System Settings calls the page in Privacy & Security.
+    static let accessibilityPageName: String = {
+        if #available(macOS 27.3, *) { return "System & App Protection Override" }
+        if #available(macOS 27.0, *) { return "Device Control and Data Access" }
+        return "Accessibility"
+    }()
+
+    /// Limits a check to "all applications". Empty before macOS 27.3, which
+    /// does not make the difference.
+    private static let allApplications: [String: String] = {
+        guard let key = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let everything = constant("kAXTrustedCheckTargetAllApplications") else { return [:] }
+        return [key: everything]
+    }()
+
+    /// Looked up at run time: releases build with an SDK older than 27.3.
+    private static func constant(_ name: String) -> String? {
+        let everywhere = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let symbol = dlsym(everywhere, name) else { return nil }
+        return symbol.assumingMemoryBound(to: CFString.self).pointee as String
     }
 
     /// Screen Recording is optional: without it the window switcher shows
@@ -51,6 +103,7 @@ final class PermissionMonitor: ObservableObject {
     static let shared = PermissionMonitor()
 
     @Published private(set) var accessibility = Permissions.accessibilityGranted
+    @Published private(set) var accessibilityLimited = Permissions.accessibilityLimited
     @Published private(set) var screenRecording = Permissions.screenRecordingGranted
 
     /// A feature waiting for Accessibility. Cancel it to stop waiting.
@@ -106,7 +159,9 @@ final class PermissionMonitor: ObservableObject {
 
     func refresh() {
         let accessibility = Permissions.accessibilityGranted
+        let limited = Permissions.accessibilityLimited
         let screenRecording = Permissions.screenRecordingGranted
+        if accessibilityLimited != limited { accessibilityLimited = limited }
         if self.accessibility != accessibility { self.accessibility = accessibility }
         if self.screenRecording != screenRecording { self.screenRecording = screenRecording }
         if accessibility, !waits.isEmpty {

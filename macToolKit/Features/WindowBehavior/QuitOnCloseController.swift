@@ -48,7 +48,7 @@ final class QuitOnCloseController: ObservableObject {
         guard !running else { return }
         running = true
         guard Permissions.accessibilityGranted else {
-            Permissions.requestAccessibility()
+            Permissions.requestAccessibilityForTool()
             permissionWait = PermissionMonitor.shared.whenAccessibilityGranted { [weak self] in
                 guard let self, self.running else { return }
                 self.permissionWait = nil

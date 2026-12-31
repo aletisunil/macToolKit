@@ -1,6 +1,6 @@
 # macToolKit
 
-Menu bar toolkit for macOS 26+ (Apple Silicon). Twelve tools, individually
+Menu bar toolkit for macOS 26+ (Apple Silicon). Eleven tools, individually
 toggled from the menu bar icon (Peek is a Quick Look extension
 that macOS manages). The menu and the Settings sidebar group them by what
 they act on: Windows, Mouse & Keyboard, Finder and System. General settings cover appearance (System/Light/Dark), an
@@ -126,6 +126,16 @@ Recording access):
 Scripts/e2e/status-menu.sh
 ```
 
+The first-run setup has a run too: every page as a new user, light and dark,
+quitting and coming back, the switcher and Rewritely tried for real, and the
+setup opened again from Settings. A copy of the app with its own identifier
+stands in for the new user, so your own settings and permissions stay as they
+are. `-w` waits until you have left the Mac alone for a minute:
+
+```sh
+Scripts/e2e/onboarding.sh -w
+```
+
 Signing uses the local "Apple Development" identity (team 5432YAY2UX, set in
 project.yml). The app and the Quick Look extension share a team-prefixed app
 group (`5432YAY2UX.com.sunilaleti.mactoolkit`, `APP_GROUP_ID` in project.yml)
@@ -146,8 +156,15 @@ certificate and a saved `notarytool` keychain profile named `macToolKit`).
 
 ## First-run setup
 
+The first launch opens a setup that goes through the tools, turns on the ones
+you choose while you watch, and asks for a permission only if one of them
+needs it. Close it at any time and it keeps what you chose; quit and it
+continues on the same page. Open it again from Settings → General → Setup.
+
 1. **Accessibility** - needed by every Windows and Mouse & Keyboard tool and
-   by Cut & Paste; grant from Settings → General when prompted.
+   by Cut & Paste; the setup leads there, and so does Settings → General. On
+   macOS 27.3 and later the page is called System & App Protection Override:
+   add macToolKit with the + button and choose Override System Protections.
 2. **Screen Recording** - optional, only for Window Switcher thumbnails;
    without it the switcher falls back to app-icon tiles.
 3. **Rewritely** - requires Apple Intelligence enabled in System Settings.

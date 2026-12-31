@@ -105,6 +105,7 @@ final class WindowSwitcherController: ObservableObject {
     // MARK: Switcher state
 
     @Published private(set) var tapActive = false
+    @Published private(set) var shown = false
     /// The filtered list rendered while the switcher is up.
     @Published private(set) var visibleWindows: [WindowInfo] = []
     @Published private(set) var activeStyle: SwitcherStyle = .thumbnails
@@ -131,7 +132,6 @@ final class WindowSwitcherController: ObservableObject {
     private var sinks: [AnyCancellable] = []
     private var trackerSink: AnyCancellable?
     private var frontmostObserver: NSObjectProtocol?
-    private var shown = false
     private var running = false
 
     /// Snapshot of the whole tracker list at show time, before slot filters
@@ -206,7 +206,7 @@ final class WindowSwitcherController: ObservableObject {
     func start() {
         guard !running else { return }
         guard Permissions.accessibilityGranted else {
-            Permissions.requestAccessibility()
+            Permissions.requestAccessibilityForTool()
             // The switcher comes up as soon as the user grants access - no
             // need to toggle the feature off and on again.
             if permissionWait == nil {

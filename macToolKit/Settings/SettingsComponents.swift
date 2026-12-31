@@ -244,9 +244,10 @@ struct TapStatusCard: View {
     let featureName: String
     let isEnabled: Bool
     let tapActive: Bool
+    @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
-        if isEnabled, !tapActive {
+        if isEnabled, !tapActive || permissions.accessibilityLimited {
             Card {
                 TapStatusWarning(featureName: featureName, isEnabled: isEnabled,
                                  tapActive: tapActive)
@@ -263,9 +264,15 @@ struct TapStatusWarning: View {
     @ObservedObject private var permissions = PermissionMonitor.shared
 
     var body: some View {
-        if isEnabled, !tapActive {
+        if isEnabled, !tapActive || permissions.accessibilityLimited {
             Group {
-                if permissions.accessibility {
+                if permissions.accessibilityLimited {
+                    HStack(spacing: 12) {
+                        WarningRow(text: Permissions.limitedAccessHelp, icon: "exclamationmark.triangle.fill")
+                        Spacer(minLength: 0)
+                        Button("Open System Settings…") { Permissions.openAccessibilitySettings() }
+                    }
+                } else if permissions.accessibility {
                     WarningRow(
                         text: "\(featureName) has Accessibility access, but macOS didn't let it start. Retrying automatically. If it doesn't recover, quit and reopen macToolKit.",
                         icon: "arrow.triangle.2.circlepath")

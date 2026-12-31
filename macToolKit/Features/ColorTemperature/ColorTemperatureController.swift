@@ -21,6 +21,7 @@ final class ColorTemperatureController: NSObject, ObservableObject, CLLocationMa
     private var locationManager: CLLocationManager?
     private var reconfigCallbackRegistered = false
     private(set) var running = false
+    private var previewEnd: Task<Void, Never>?
 
     @Published var mode: ColorTemperatureMode {
         didSet {
@@ -84,12 +85,28 @@ final class ColorTemperatureController: NSObject, ObservableObject, CLLocationMa
         running = false
         timer?.invalidate()
         timer = nil
+        previewEnd?.cancel()
+        previewEnd = nil
         gamma.restore()
     }
 
     func applyNow() {
         guard running else { return }
-        gamma.apply(kelvin: targetKelvin(at: Date()))
+        gamma.apply(kelvin: previewEnd == nil ? targetKelvin(at: Date()) : kelvin)
+    }
+
+    /// Shows the night temperature for a moment, whatever the schedule says,
+    /// so it can be judged by day. Each call starts the moment over.
+    func preview() {
+        guard running else { return }
+        previewEnd?.cancel()
+        previewEnd = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard let self, !Task.isCancelled else { return }
+            self.previewEnd = nil
+            self.applyNow()
+        }
+        applyNow()
     }
 
     /// Day → 6500K; night → slider kelvin; linear fade over the 30 min after

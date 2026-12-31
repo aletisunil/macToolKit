@@ -67,7 +67,7 @@ final class EventTap: ObservableObject {
         guard !running else { return }
         running = true
         guard Permissions.accessibilityGranted else {
-            Permissions.requestAccessibility()
+            Permissions.requestAccessibilityForTool()
             waitForPermission()
             return
         }

@@ -49,6 +49,13 @@ struct GeneralPane: View {
                         }
                     }
             }
+            RowDivider()
+            CardRow(title: "Setup",
+                    caption: "Go through the tools again. What is on stays on.") {
+                Button("Open Setup…") {
+                    OnboardingWindowController.shared.show()
+                }
+            }
         }
 
         SectionHeader(title: "Updates")
@@ -75,8 +82,9 @@ struct GeneralPane: View {
 
         Card {
             CardRow(title: "Accessibility",
-                    caption: "Used by every window, mouse and keyboard tool, and by Cut & Paste. Color Temperature, Peek and Audio Priority work without it.") {
-                if permissions.accessibility {
+                    caption: permissions.accessibilityLimited ? Permissions.limitedAccessHelp
+                        : "Used by every window, mouse and keyboard tool, and by Cut & Paste. Color Temperature, Peek and Audio Priority work without it.") {
+                if permissions.accessibility, !permissions.accessibilityLimited {
                     StatusChip(isOn: true, label: ("Granted", "Not granted"))
                 } else {
                     Button("Grant…") {

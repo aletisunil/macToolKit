@@ -102,6 +102,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             .store(in: &subscriptions)
     }
 
+    /// Where the icon is on screen, or nil while macOS or the user hides it.
+    var iconFrame: NSRect? {
+        guard let window = statusItem?.button?.window, statusItem?.isVisible == true,
+              let screen = window.screen, screen.frame.contains(window.frame) else { return nil }
+        return window.frame
+    }
+
+    /// Lights the icon up for a moment, to show where macToolKit lives.
+    func flashIcon() {
+        statusItem?.button?.highlight(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            MainActor.assumeIsolated { self?.statusItem?.button?.highlight(false) }
+        }
+    }
+
     /// The menu bar glyph, optionally carrying the dot that says a background
     /// update is waiting. Drawn into a canvas with room for the dot so the
     /// menu bar clips neither it nor the symbol's outer strokes.
@@ -141,11 +156,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         rows.removeAll()
 
-        // Onboarding is skipped at login launches, so this is the way back to
-        // it. Nothing is started until it has run, and the toggles are
-        // disabled to match: left live they would report a feature as on
-        // while it is stopped, and flipping one would fire a permission
-        // prompt before the user has seen the welcome flow that explains it.
+        // The setup is skipped at login launches, so this is the way back to
+        // it. The toggles are disabled until it is finished: after a login
+        // launch nothing runs yet, so a live toggle would report a feature as
+        // on while it is stopped, and flipping one would fire a permission
+        // prompt before the user has seen the page that explains it.
         let onboarded = appState.hasCompletedOnboarding
         if !onboarded {
             menu.addItem(button("Finish Setup…", #selector(finishSetup)))

@@ -14,9 +14,17 @@ final class RewritelyController: ObservableObject {
 
     @Published private(set) var tapActive = false
 
+    enum RewriteState { case idle, working, done, failed }
+
+    /// How the last rewrite went. `failed` covers every end without a new
+    /// text: an error, a cancel, or no trigger at the caret.
+    @Published private(set) var rewrite: RewriteState = .idle
+
     private var tap: EventTap!
     private var buffer = ""
     private var busy = false
+    /// The running rewrite has put its text in.
+    private var pasted = false
     private var interactionGeneration = 0
     private var activationObserver: NSObjectProtocol?
 
@@ -110,9 +118,12 @@ final class RewritelyController: ObservableObject {
         if let trigger = triggers.match(suffixOf: buffer) {
             buffer = ""
             busy = true
+            pasted = false
+            rewrite = .working
             Task { @MainActor in
                 await self.runRewrite(trigger)
                 self.busy = false
+                self.rewrite = self.pasted ? .done : .failed
             }
         }
     }
@@ -309,6 +320,7 @@ final class RewritelyController: ObservableObject {
         pasteboard.setString(rewritten, forType: .string)
         let replacementChangeCount = pasteboard.changeCount
         await KeySim.paste()
+        pasted = true
         PointerHUD.shared.hide()
 
         // Pasteboard reads are normally synchronous, but allow the target app

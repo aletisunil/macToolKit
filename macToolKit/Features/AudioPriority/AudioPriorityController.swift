@@ -86,6 +86,20 @@ final class AudioPriorityController: NSObject, ObservableObject {
         direction == .output ? outputs : inputs
     }
 
+    /// Fills an empty ranking with what is plugged in, the device in use
+    /// first, so that turning the feature on moves no sound by itself.
+    /// Virtual devices stay out: apps install them for their own calls.
+    func rankConnectedDevicesIfEmpty() {
+        refreshSnapshot()
+        for direction in AudioDirection.allCases where store(for: direction).entries.isEmpty {
+            let inUse = snapshot.defaultUID(for: direction)
+            let devices = snapshot.devices(for: direction)
+                .filter { $0.uid == inUse || ![.virtual, .aggregate].contains($0.transport) }
+            store(for: direction).entries = (devices.filter { $0.uid == inUse }
+                + devices.filter { $0.uid != inUse }).map(\.reference)
+        }
+    }
+
     // MARK: Events
 
     private func registerListener() {

@@ -88,6 +88,7 @@ extension Array: DefaultsValue where Element: Codable {
 }
 
 extension AppearanceMode: StringDefaultsValue {}
+extension OnboardingStep: StringDefaultsValue {}
 extension ColorTemperatureMode: StringDefaultsValue {}
 extension ScrollSmoothness: StringDefaultsValue {}
 extension SwitcherScreenChoice: StringDefaultsValue {}
@@ -111,6 +112,11 @@ extension DefaultsKey where Value == Bool {
     static var maximizeWindowsEnabled: Self { .init("maximizeWindowsEnabled", default: false) }
     static var sideButtonsEnabled: Self { .init("sideButtonsEnabled", default: false) }
     static var finderCutPasteEnabled: Self { .init("finderCutPasteEnabled", default: false) }
+}
+
+extension DefaultsKey where Value == OnboardingStep {
+    /// The page an unfinished setup continues on.
+    static var onboardingStep: Self { .init("onboardingStep", default: .welcome) }
 }
 
 extension DefaultsKey where Value == AppearanceMode {
