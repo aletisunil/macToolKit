@@ -4,8 +4,15 @@
 //
 // The process running this needs Accessibility access - `hid trust` checks.
 //
+// `key` and `keys` refuse (exit 2) while the Claude app is in front, because
+// there Escape stops the command that is running and Return can send a
+// message. An open macToolKit menu or switcher takes the keys itself, so then
+// they are sent. `--force` sends them anyway.
+//
 //   hid trust                       Accessibility / event-posting access
-//   hid key <keycode> [cmd|opt|shift|ctrl ...]
+//   hid key <keycode> [cmd|opt|shift|ctrl ...] [--force]
+//                                   presses and releases the modifiers too,
+//                                   except those `hid flags` already holds
 //   hid flags [cmd|opt|shift|ctrl]  a modifier press (flagsChanged); no
 //                                   modifier = release
 //   hid switcher <process>          the process's switcher tiles in order,
@@ -13,9 +20,13 @@
 //   hid move <x> <y>                warp the pointer
 //   hid pointer                     where the pointer is: x y
 //   hid glide <x1> <y1> <x2> <y2>   real pointer motion in 20 steps
-//   hid keys <keycode>[+cmd]:d|u ...
+//   hid keys <keycode>[+cmd]:d|u ... [--force]
 //                                   post key downs/ups in order, print the
 //                                   key events apps receive (e.g. "8d 0u 8u")
+//   hid listen <ms>                 print the key events hid itself sends in
+//                                   that time, and the app each one goes to
+//                                   (e.g. "8d com.apple.finder")
+//   hid modifiers                   modifiers held down: "cmd shift" or "-"
 //   hid click <x> <y> [opt]         left click, optionally with ⌥
 //   hid side back|forward           mouse button 4 or 5 at the pointer
 //   hid buttons <n>:d|g|u ...       other-mouse down/drag/up of zero-based button
@@ -59,7 +70,8 @@ import ApplicationServices
 func _AXUIElementGetWindow(_ element: AXUIElement,
                            _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
 
-let args = CommandLine.arguments
+let force = CommandLine.arguments.contains("--force")
+let args = CommandLine.arguments.filter { $0 != "--force" }
 guard args.count > 1 else { fail("usage: see header") }
 
 func fail(_ message: String) -> Never {
@@ -142,6 +154,68 @@ func modifierFlags(_ names: ArraySlice<String>) -> CGEventFlags {
     return flags
 }
 
+/// Marks the key events hid sends, so `listen` never prints the user's typing.
+let keyMarker: Int64 = 4243
+
+let modifierKeys: [(name: String, flag: CGEventFlags, keycode: CGKeyCode)] = [
+    ("cmd", .maskCommand, 55), ("opt", .maskAlternate, 58),
+    ("shift", .maskShift, 56), ("ctrl", .maskControl, 59),
+]
+
+func heldModifiers() -> CGEventFlags {
+    CGEventSource.flagsState(.hidSystemState)
+        .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
+}
+
+/// Presses and releases modifiers, the way the keyboard sends it
+/// (flagsChanged), until exactly `wanted` is held. A key event that only
+/// carries a modifier in its flags leaves the system thinking it is still down.
+func setModifiers(_ wanted: CGEventFlags) {
+    var held = heldModifiers()
+    for (_, flag, keycode) in modifierKeys where held.contains(flag) != wanted.contains(flag) {
+        held.formSymmetricDifference(flag)
+        guard let event = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState),
+                                  virtualKey: keycode, keyDown: wanted.contains(flag))
+        else { fail("cannot create flags event") }
+        event.type = .flagsChanged
+        event.flags = held
+        event.post(tap: .cghidEventTap)
+        usleep(10_000)
+    }
+}
+
+func postKey(_ keycode: CGKeyCode, down: Bool, flags: CGEventFlags, source: CGEventSource?) {
+    guard let event = CGEvent(keyboardEventSource: source, virtualKey: keycode, keyDown: down)
+    else { fail("cannot create key event") }
+    event.flags = flags
+    event.setIntegerValueField(.eventSourceUserData, value: keyMarker)
+    event.post(tap: .cghidEventTap)
+}
+
+/// Whether a key pressed now would land in the Claude app. macToolKit's menu
+/// and switcher take the keyboard without becoming the frontmost app; both
+/// are windows at the pop-up menu level.
+func keysGoToClaude() -> Bool {
+    guard !force, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop"
+    else { return false }
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return !list.contains {
+        guard $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)),
+              let pid = $0[kCGWindowOwnerPID as String] as? pid_t else { return false }
+        let owner = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+        return owner.hasPrefix("com.sunilaleti.mactoolkit")
+    }
+}
+
+/// Stops before a key press that would land in the Claude app, with nothing
+/// left held down.
+func refuse(_ keycode: CGKeyCode) -> Never {
+    setModifiers([])
+    usleep(50_000)
+    fail("key \(keycode) not sent: the Claude app is in front and would get it. "
+        + "Bring the app under test to the front, or pass --force.")
+}
+
 func printRect(_ rect: CGRect) {
     print(Int(rect.minX.rounded()), Int(rect.minY.rounded()),
           Int(rect.width.rounded()), Int(rect.height.rounded()))
@@ -170,30 +244,48 @@ case "trust":
     print(AXIsProcessTrusted() && CGPreflightPostEventAccess() ? "trusted" : "untrusted")
 
 case "key":
+    let keycode = CGKeyCode(number(2))
     let flags = modifierFlags(args.dropFirst(3))
+    if keysGoToClaude() { refuse(keycode) }
+    // The modifiers the caller holds stay down: `hid flags cmd` followed by
+    // `hid key 48 cmd` keeps the switcher open.
+    let held = heldModifiers()
     let source = CGEventSource(stateID: .hidSystemState)
+    setModifiers(held.union(flags))
     for down in [true, false] {
-        guard let event = CGEvent(keyboardEventSource: source,
-                                  virtualKey: CGKeyCode(number(2)), keyDown: down)
-        else { fail("cannot create key event") }
-        event.flags = flags
-        event.post(tap: .cghidEventTap)
+        postKey(keycode, down: down, flags: flags, source: source)
         usleep(20_000)
     }
+    setModifiers(held)
 
 case "flags":
-    // A modifier press or release on its own (flagsChanged), the way the
-    // keyboard sends it: hold Cmd for the switcher, release it to commit.
-    let flags = modifierFlags(args.dropFirst(2))
-    let keycode: CGKeyCode = flags.contains(.maskCommand) ? 55
-        : flags.contains(.maskAlternate) ? 58 : flags.contains(.maskShift) ? 56
-        : flags.contains(.maskControl) ? 59 : 55
-    guard let event = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState),
-                              virtualKey: keycode, keyDown: !flags.isEmpty)
-    else { fail("cannot create flags event") }
-    event.type = .flagsChanged
-    event.flags = flags
-    event.post(tap: .cghidEventTap)
+    // Hold Cmd for the switcher, release it to commit.
+    setModifiers(modifierFlags(args.dropFirst(2)))
+
+case "modifiers":
+    let held = heldModifiers()
+    let names = modifierKeys.filter { held.contains($0.flag) }.map(\.name)
+    print(names.isEmpty ? "-" : names.joined(separator: " "))
+
+case "listen":
+    // An annotated tap sees each event with the process it is routed to.
+    let mask = CGEventMask(1 << CGEventType.keyDown.rawValue | 1 << CGEventType.keyUp.rawValue)
+    let callback: CGEventTapCallBack = { _, type, event, _ in
+        if type == .keyDown || type == .keyUp,
+           event.getIntegerValueField(.eventSourceUserData) == 4243 {
+            let pid = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
+            print("\(event.getIntegerValueField(.keyboardEventKeycode))\(type == .keyDown ? "d" : "u")",
+                  NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "pid \(pid)")
+        }
+        return Unmanaged.passUnretained(event)
+    }
+    guard let tap = CGEvent.tapCreate(tap: .cgAnnotatedSessionEventTap, place: .tailAppendEventTap,
+                                      options: .listenOnly, eventsOfInterest: mask,
+                                      callback: callback, userInfo: nil)
+    else { fail("cannot create listener tap") }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(),
+                       CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+    CFRunLoopRunInMode(.defaultMode, number(2) / 1000, false)
 
 case "switcher":
     // The switcher panel's tiles in order, one per line: "index label", with
@@ -264,15 +356,23 @@ case "keys":
     // Built on the main thread: a key event made on any other thread before
     // the main thread has loaded the keyboard layout carries no characters.
     let source = CGEventSource(stateID: .hidSystemState)
+    let held = heldModifiers()
+    var pressed: Set<CGKeyCode> = []
     for (index, (code, down, flags)) in steps.enumerated() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2 + 0.03 * Double(index)) {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
-            else { fail("cannot create key event") }
-            event.flags = flags
-            event.post(tap: .cghidEventTap)
+            // Checked at every press: the front app can change on the way.
+            // The keys still down come up first; a key-up types nothing.
+            if down, keysGoToClaude() {
+                for key in pressed { postKey(key, down: false, flags: [], source: source) }
+                refuse(code)
+            }
+            if down { pressed.insert(code) } else { pressed.remove(code) }
+            postKey(code, down: down, flags: flags, source: source)
         }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + 0.03 * Double(steps.count)) {
+        setModifiers(held)
+        usleep(50_000)
         print(seen.componentsJoined(by: " "))
         exit(0)
     }
